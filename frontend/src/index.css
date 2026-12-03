@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: #f8f9f8;
+  color: #111827;
+}
+
+/* Minimal Scrollbar */
+.minimal-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.minimal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.minimal-scroll::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+
+.minimal-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* ไฟแจ้งเตือนเครื่องพิมพ์กะพริบเหลือง-แดงเมื่อเกิดอาการขัดข้อง */
+@keyframes blinkPrinterFaultBox {
+  0%, 49% {
+    background-color: #fef3c7;
+    color: #d97706;
+    border-color: #f59e0b;
+    box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.18);
+  }
+  50%, 100% {
+    background-color: #fee2e2;
+    color: #dc2626;
+    border-color: #ef4444;
+    box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.2);
+  }
+}
+
+@keyframes blinkPrinterLed {
+  0%, 49% {
+    background-color: #facc15;
+    box-shadow: 0 0 8px 2px rgba(250, 204, 21, 0.9);
+  }
+  50%, 100% {
+    background-color: #ef4444;
+    box-shadow: 0 0 8px 2px rgba(239, 68, 68, 0.9);
+  }
+}
+
+.printer-fault-box {
+  animation: blinkPrinterFaultBox 0.85s steps(1, end) infinite;
+}
+
+.printer-fault-led {
+  animation: blinkPrinterLed 0.85s steps(1, end) infinite;
+}
