@@ -1348,7 +1348,7 @@ export default function UserPage() {
                   className="mt-3 w-full h-10 rounded-xl border border-neutral-300 bg-neutral-50 hover:bg-neutral-100 text-neutral-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Download className="w-4 h-4 text-[#1e6541]" />
-                  บันทึกรูปภาพ QR Code (.PNG)
+                  บันทึกรูปภาพ QR Code
                 </button>
               </div>
             </div>
