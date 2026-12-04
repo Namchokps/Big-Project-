@@ -119,6 +119,7 @@ export default function UserPage() {
   const [rangeInput, setRangeInput] = useState('')
   const [colorMode, setColorMode] = useState('auto')
   const [copies, setCopies] = useState(1)
+  const [copiesDraft, setCopiesDraft] = useState('1')
   const [quoteError, setQuoteError] = useState('')
   const [isCreatingOrder, setIsCreatingOrder] = useState(false)
   const [previewPageNo, setPreviewPageNo] = useState(null)
@@ -173,6 +174,66 @@ export default function UserPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [previewPageNo, doc])
+
+  const pricing = publicCfg?.pricing ||
+    doc?.pricing || {
+      price_mono_satang: 200,
+      price_color_satang: 500,
+      max_copies: 20,
+      color_tolerance_percent: 2.0,
+    }
+
+  // ดึงเพดานจำนวนชุดสูงสุดตามค่าที่ตั้งไว้จริงในระบบ (ปรับเปลี่ยนจากหน้า Admin/Backend ได้ทันที)
+  const rawMaxCopies = Number(publicCfg?.pricing?.max_copies ?? doc?.pricing?.max_copies ?? 20)
+  const maxCopies =
+    Number.isFinite(rawMaxCopies) && rawMaxCopies >= 1 ? Math.floor(rawMaxCopies) : 20
+
+  // ล็อกค่าอัตโนมัติทันทีหากแอดมินปรับลดเพดานจำนวนชุดสูงสุดลง
+  useEffect(() => {
+    setCopies((prev) => {
+      const clamped = Math.max(1, Math.min(maxCopies, prev))
+      setCopiesDraft(String(clamped))
+      return clamped
+    })
+  }, [maxCopies])
+
+  function updateCopiesLocked(nextValue) {
+    const clamped = Math.max(1, Math.min(maxCopies, Math.floor(Number(nextValue) || 1)))
+    setCopies(clamped)
+    setCopiesDraft(String(clamped))
+    setQuoteError('')
+  }
+
+  function handleCopiesInputChange(e) {
+    setQuoteError('')
+    const digits = e.target.value.replace(/\D/g, '')
+    if (digits === '') {
+      setCopiesDraft('')
+      setCopies(1)
+      return
+    }
+    const parsed = parseInt(digits, 10)
+    if (Number.isNaN(parsed) || parsed < 1) {
+      setCopies(1)
+      setCopiesDraft('1')
+      return
+    }
+    if (parsed > maxCopies) {
+      setCopies(maxCopies)
+      setCopiesDraft(String(maxCopies))
+      showToast(`จำกัดจำนวนชุดสูงสุดไม่เกิน ${maxCopies} ชุด`)
+      return
+    }
+    setCopies(parsed)
+    setCopiesDraft(String(parsed))
+  }
+
+  function handleCopiesInputBlur() {
+    const parsed = parseInt(copiesDraft, 10)
+    const clamped = Number.isNaN(parsed) ? 1 : Math.max(1, Math.min(maxCopies, parsed))
+    setCopies(clamped)
+    setCopiesDraft(String(clamped))
+  }
 
   async function resumeSavedOrder(orderIdToLoad, tokToLoad = '') {
     setLookupError('')
@@ -270,6 +331,7 @@ export default function UserPage() {
       setRangeInput('')
       setColorMode('auto')
       setCopies(1)
+      setCopiesDraft('1')
       setQuoteError('')
       setStep(2)
     } catch (err) {
@@ -310,16 +372,6 @@ export default function UserPage() {
     fallbackRef?.current?.click()
   }
 
-  const pricing = publicCfg?.pricing ||
-    doc?.pricing || {
-      price_mono_satang: 200,
-      price_color_satang: 500,
-      max_copies: 100,
-      color_tolerance_percent: 2.0,
-    }
-
-  const maxCopies = Math.max(Number(pricing.max_copies) || 100, 100)
-
   const filteredPages = useMemo(() => {
     if (!doc?.pages) return []
     if (pageFilter === 'color') return doc.pages.filter((p) => p.detected_type === 'color')
@@ -331,6 +383,7 @@ export default function UserPage() {
     if (!doc?.pages) return null
     const sorted = [...selectedPages].sort((a, b) => a - b)
     if (sorted.length === 0) return { error: 'กรุณาเลือกอย่างน้อย 1 หน้า' }
+    const safeCopies = Math.max(1, Math.min(maxCopies, copies))
     const pageMap = Object.fromEntries(doc.pages.map((p) => [p.page_no, p.detected_type]))
     let mono = 0
     let color = 0
@@ -347,11 +400,12 @@ export default function UserPage() {
       monoPages: mono,
       colorPages: color,
       perCopySatang,
-      amountSatang: perCopySatang * copies,
+      amountSatang: perCopySatang * safeCopies,
     }
-  }, [doc, selectedPages, colorMode, copies, pricing])
+  }, [doc, selectedPages, colorMode, copies, maxCopies, pricing])
 
   function togglePage(pageNo) {
+    setQuoteError('')
     setSelectedPages((prev) =>
       prev.includes(pageNo) ? prev.filter((p) => p !== pageNo) : [...prev, pageNo]
     )
@@ -362,6 +416,7 @@ export default function UserPage() {
     if (!doc || !rangeInput.trim()) return
     const parsed = parsePageRangeInput(rangeInput, doc.page_count)
     if (parsed.length > 0) {
+      setQuoteError('')
       setSelectedPages(parsed)
       showToast(`เลือก ${parsed.length} หน้าตามช่วงที่ระบุแล้ว`)
     }
@@ -369,6 +424,10 @@ export default function UserPage() {
 
   async function handleCreateOrder() {
     if (!doc || !liveQuote || liveQuote.error || isCreatingOrder) return
+    const safeCopies = Math.max(1, Math.min(maxCopies, Math.floor(Number(copies) || 1)))
+    const safeColorMode = colorMode === 'mono' ? 'mono' : 'auto'
+    setCopies(safeCopies)
+    setCopiesDraft(String(safeCopies))
     setQuoteError('')
     setIsCreatingOrder(true)
     try {
@@ -378,8 +437,8 @@ export default function UserPage() {
         body: JSON.stringify({
           document_id: doc.id,
           selected_pages: [...selectedPages].sort((a, b) => a - b),
-          copies,
-          color_mode: colorMode,
+          copies: safeCopies,
+          color_mode: safeColorMode,
         }),
       })
       const data = await res.json().catch(() => null)
@@ -389,8 +448,8 @@ export default function UserPage() {
       try {
         localStorage.setItem(`printkiosk_pay_exp_${data.id}`, String(deadlineMs))
       } catch (_) {}
-
       setRemainSec(PAYMENT_TIMEOUT_SEC)
+
       setOrder(data)
       setSlipError('')
       const sessionObj = { orderId: data.id, token }
@@ -528,6 +587,7 @@ export default function UserPage() {
     setSelectedPages([])
     setRangeInput('')
     setCopies(1)
+    setCopiesDraft('1')
     setColorMode('auto')
     setUploadError('')
     setQuoteError('')
@@ -547,14 +607,12 @@ export default function UserPage() {
     estimated_wait_sec: 0,
     items: [],
   }
-
   const printerHasFault = Boolean(publicCfg?.printer?.fault) || publicCfg?.printer?.online === false
   const serviceOpen = publicCfg?.service_open !== false
   const countdownText = `${String(Math.floor(remainSec / 60)).padStart(2, '0')}:${String(
     remainSec % 60
   ).padStart(2, '0')}`
 
-  // แยกสถานะออเดอร์ใน Step 4 ให้ครอบคลุมทุกสถานะจาก Backend
   const rawStatus = String(order?.status || '').toLowerCase()
   const isCompleted = rawStatus === 'completed'
   const isFailed = ['failed', 'cancelled', 'rejected', 'expired'].includes(rawStatus)
@@ -565,8 +623,8 @@ export default function UserPage() {
   const totalPagesPerCopy = order?.page_plan?.length || selectedPages.length || 1
   const totalCopies = order?.copies || copies || 1
   const totalSheets = totalPagesPerCopy * totalCopies
-
   const rawJobPct = Number(order?.print_job?.progress_pct) || 0
+
   const progressPct = isCompleted
     ? 100
     : isFailed
@@ -577,7 +635,6 @@ export default function UserPage() {
     ? Math.max(40, rawJobPct || 45)
     : 20
 
-  // คำนวณลำดับคิวจริงของออเดอร์นี้ในระบบ
   const myQueuePos = useMemo(() => {
     if (!order?.id || !Array.isArray(queueInfo?.items)) return null
     const idx = queueInfo.items.findIndex(
@@ -956,14 +1013,20 @@ export default function UserPage() {
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <button
                     type="button"
-                    onClick={() => setSelectedPages(doc.pages.map((p) => p.page_no))}
+                    onClick={() => {
+                      setQuoteError('')
+                      setSelectedPages(doc.pages.map((p) => p.page_no))
+                    }}
                     className="px-2.5 py-1 rounded-lg border border-neutral-200 hover:bg-neutral-50 text-neutral-700 font-medium"
                   >
                     เลือกทั้งหมด
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedPages([])}
+                    onClick={() => {
+                      setQuoteError('')
+                      setSelectedPages([])
+                    }}
                     className="px-2.5 py-1 rounded-lg border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-medium"
                   >
                     ล้างที่เลือก
@@ -1071,7 +1134,10 @@ export default function UserPage() {
                       type="radio"
                       name="color_mode"
                       checked={colorMode === 'auto'}
-                      onChange={() => setColorMode('auto')}
+                      onChange={() => {
+                        setQuoteError('')
+                        setColorMode('auto')
+                      }}
                       className="mt-0.5 accent-[#1e6541]"
                     />
                     <div>
@@ -1092,7 +1158,10 @@ export default function UserPage() {
                       type="radio"
                       name="color_mode"
                       checked={colorMode === 'mono'}
-                      onChange={() => setColorMode('mono')}
+                      onChange={() => {
+                        setQuoteError('')
+                        setColorMode('mono')
+                      }}
                       className="mt-0.5 accent-[#1e6541]"
                     />
                     <div>
@@ -1112,34 +1181,48 @@ export default function UserPage() {
                   <label htmlFor="copies-in" className="text-xs font-semibold text-neutral-600">
                     จำนวนชุด
                   </label>
-                  <span className="text-[11px] text-neutral-400">สูงสุด {maxCopies} ชุด</span>
+                  <span className="text-[11px] text-neutral-400 tabular-nums">
+                    สูงสุด {maxCopies} ชุด
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 mb-2.5">
                   <button
                     type="button"
                     disabled={copies <= 1}
-                    onClick={() => setCopies((c) => Math.max(1, c - 1))}
+                    onClick={() => updateCopiesLocked(copies - 1)}
                     className="w-10 h-10 rounded-lg border border-neutral-300 bg-neutral-50 hover:bg-neutral-100 disabled:opacity-40 font-semibold"
                   >
                     −
                   </button>
                   <input
                     id="copies-in"
-                    type="number"
-                    min={1}
-                    max={maxCopies}
-                    value={copies}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={copiesDraft}
                     onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10)
-                      setCopies(Number.isNaN(v) ? 1 : Math.max(1, Math.min(maxCopies, v)))
+                    onWheel={(e) => e.currentTarget.blur()}
+                    onKeyDown={(e) => {
+                      if (['-', '+', 'e', 'E', '.'].includes(e.key)) {
+                        e.preventDefault()
+                      }
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        updateCopiesLocked(copies + 1)
+                      }
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        updateCopiesLocked(copies - 1)
+                      }
                     }}
+                    onChange={handleCopiesInputChange}
+                    onBlur={handleCopiesInputBlur}
                     className="flex-1 h-10 text-center font-semibold border border-neutral-300 rounded-lg tabular-nums focus:outline-none focus:border-[#1e6541]"
                   />
                   <button
                     type="button"
                     disabled={copies >= maxCopies}
-                    onClick={() => setCopies((c) => Math.min(maxCopies, c + 1))}
+                    onClick={() => updateCopiesLocked(copies + 1)}
                     className="w-10 h-10 rounded-lg border border-neutral-300 bg-neutral-50 hover:bg-neutral-100 disabled:opacity-40 font-semibold"
                   >
                     +
@@ -1147,20 +1230,26 @@ export default function UserPage() {
                 </div>
 
                 <div className="grid grid-cols-4 gap-1.5">
-                  {QUICK_COPY_OPTIONS.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setCopies(Math.min(maxCopies, n))}
-                      className={`h-8 rounded-lg border text-xs font-semibold tabular-nums transition-colors ${
-                        copies === n
-                          ? 'border-[#1e6541] bg-[#1e6541] text-white shadow-sm'
-                          : 'border-neutral-200 bg-[#fbfcfb] hover:border-[#1e6541] hover:bg-[#eaf3ee]/50 text-neutral-700'
-                      }`}
-                    >
-                      {n} ชุด
-                    </button>
-                  ))}
+                  {QUICK_COPY_OPTIONS.map((n) => {
+                    const overMax = n > maxCopies
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={overMax}
+                        onClick={() => updateCopiesLocked(n)}
+                        className={`h-8 rounded-lg border text-xs font-semibold tabular-nums transition-colors ${
+                          overMax
+                            ? 'border-neutral-200 bg-neutral-100 text-neutral-400 cursor-not-allowed opacity-60'
+                            : copies === n
+                            ? 'border-[#1e6541] bg-[#1e6541] text-white shadow-sm'
+                            : 'border-neutral-200 bg-[#fbfcfb] hover:border-[#1e6541] hover:bg-[#eaf3ee]/50 text-neutral-700'
+                        }`}
+                      >
+                        {n} ชุด
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -1421,7 +1510,7 @@ export default function UserPage() {
               )}
             </div>
 
-            {/* ไทม์ไลน์ติดตามสถานะ 4 ขั้นตอนแบบมีเส้นเชื่อม */}
+            {/* ไทม์ไลน์ติดตามสถานะ 4 ขั้นตอน */}
             <div className="relative py-5 border-y border-neutral-100 mb-5">
               <div className="grid grid-cols-4 gap-2 relative z-10 text-center">
                 {[
