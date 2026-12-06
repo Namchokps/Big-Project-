@@ -1143,7 +1143,7 @@ export default function UserPage() {
                     <div>
                       <span className="block text-sm font-semibold text-neutral-900">สีอัตโนมัติตามจริง (Auto)</span>
                       <span className="block text-xs text-neutral-500 mt-0.5">
-                        หน้าสีคิด {formatBaht(pricing.price_color_satang)} บาท · หน้าขาวดำคิด{' '}
+                        (เผื่อสีคาดเคลื่อน 2%) หน้าสีคิด {formatBaht(pricing.price_color_satang)} บาท · หน้าขาวดำคิด{' '}
                         {formatBaht(pricing.price_mono_satang)} บาท
                       </span>
                     </div>
