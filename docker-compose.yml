@@ -1,0 +1,17 @@
+services:
+  minio:
+    image: pgsty/silo:latest
+    container_name: printkiosk-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: kioskadmin
+      MINIO_ROOT_PASSWORD: kioskpassword123
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_storage:/data
+
+volumes:
+  minio_storage:
