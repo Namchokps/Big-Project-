@@ -664,7 +664,7 @@ export default function UserPage() {
 
       {publicCfg?.announcement && (
         <div className="bg-[#1e6541] text-white text-xs sm:text-sm py-2 px-4 text-center font-medium">
-          ประกาศ: {publicCfg.announcement}
+          ประกาศ : {publicCfg.announcement}
         </div>
       )}
 

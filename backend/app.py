@@ -121,7 +121,6 @@ def to_iso(dt: datetime | str | None) -> str | None:
         return dt
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-
 def mask_promptpay(pp_id: str) -> str:
     import os
 
