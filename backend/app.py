@@ -123,12 +123,21 @@ def to_iso(dt: datetime | str | None) -> str | None:
 
 
 def mask_promptpay(pp_id: str) -> str:
+    import os
+
     digits = "".join(c for c in (pp_id or "") if c.isdigit())
     if len(digits) == 10:
-        return f"{digits[:3]}-XXX-{digits[6:]}"
-    if len(digits) == 13:
-        return f"{digits[:1]}-XXXX-XXXXX-{digits[10:12]}-{digits[12:]}"
-    return digits
+        formatted = f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
+    elif len(digits) == 13:
+        formatted = f"{digits[:1]}-{digits[1:5]}-{digits[5:10]}-{digits[10:12]}-{digits[12:]}"
+    else:
+        formatted = digits
+
+    account_name = os.getenv("PROMPTPAY_NAME", "นำโชค พันธุ์วิชัย").strip()
+    if account_name and formatted:
+        return f"{formatted} • ชื่อบัญชี: {account_name}"
+    return formatted
+
 
 
 # ==================== DOCKER S3 STORAGE ====================
@@ -1065,6 +1074,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ระบบบริการพิมพ์เอกสาร API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+from kiosk_heartbeat import router as kiosk_heartbeat_router
+app.include_router(kiosk_heartbeat_router)
 
 
 def get_token(x_access_token: str | None = Header(default=None), t: str | None = Query(default=None)) -> str:
