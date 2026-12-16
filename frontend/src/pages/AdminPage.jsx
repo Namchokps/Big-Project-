@@ -64,12 +64,14 @@ export default function AdminPage() {
     announcement: '',
     auto_approve_slip: true,
     promptpay_id: '',
+    promptpay_account_name: 'นายนำโชค พันธุ์วิชัย',
     price_mono_baht: '2.00',
     price_color_baht: '5.00',
     color_tolerance_percent: '2',
     max_copies: '100',
     new_admin_pin: '',
   })
+
   const [kioskEntryUrl, setKioskEntryUrl] = useState(() => window.location.origin)
   const entryQrRef = useRef(null)
 
@@ -105,6 +107,7 @@ export default function AdminPage() {
             announcement: s.announcement || '',
             auto_approve_slip: Boolean(s.auto_approve_slip),
             promptpay_id: s.promptpay_id || '',
+            promptpay_account_name: s.promptpay_account_name || 'นายนำโชค พันธุ์วิชัย',
             price_mono_baht: ((s.price_mono_satang || 200) / 100).toFixed(2),
             price_color_baht: ((s.price_color_satang || 500) / 100).toFixed(2),
             color_tolerance_percent: String(s.color_tolerance_percent ?? 2),
@@ -112,6 +115,7 @@ export default function AdminPage() {
             new_admin_pin: '',
           })
         }
+
 
         const apiStatus = statusFilter === 'failed' ? 'all' : statusFilter
         const ordRes = await fetch(
@@ -183,7 +187,7 @@ export default function AdminPage() {
     setConfirmDialog({ title, desc, confirmText, danger, onConfirm })
   }
 
-  async function handleSaveSettings(e) {
+    async function handleSaveSettings(e) {
     e.preventDefault()
     const payload = {
       shop_name: formCfg.shop_name.trim() || 'ระบบบริการพิมพ์เอกสาร',
@@ -191,6 +195,7 @@ export default function AdminPage() {
       announcement: formCfg.announcement,
       auto_approve_slip: formCfg.auto_approve_slip,
       promptpay_id: formCfg.promptpay_id.trim(),
+      promptpay_account_name: formCfg.promptpay_account_name.trim() || 'นายนำโชค พันธุ์วิชัย',
       price_mono_satang: Math.round(parseFloat(formCfg.price_mono_baht || '2') * 100),
       price_color_satang: Math.round(parseFloat(formCfg.price_color_baht || '5') * 100),
       color_tolerance_percent: parseFloat(formCfg.color_tolerance_percent || '2'),
@@ -205,6 +210,7 @@ export default function AdminPage() {
       setFormCfg((p) => ({ ...p, new_admin_pin: '' }))
     }
   }
+
 
   const displayedOrders = useMemo(() => {
     if (statusFilter === 'failed') return orders.filter((o) => o.status === 'failed')
@@ -969,7 +975,7 @@ export default function AdminPage() {
           </div>
         )}
 
-                {/* TAB 3: PRICING & PROMPTPAY SETTINGS */}
+        {/* TAB 3: PRICING & PROMPTPAY SETTINGS */}
         {tab === 'settings' && (
           <form
             onSubmit={handleSaveSettings}
@@ -985,9 +991,9 @@ export default function AdminPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  ชื่อระบบ / ชื่อร้าน
+                  ชื่อระบบ / ชื่อร้าน (แสดงหัวเว็บ)
                 </label>
                 <input
                   type="text"
@@ -1006,6 +1012,21 @@ export default function AdminPage() {
                   value={formCfg.promptpay_id || ''}
                   onChange={(e) => setFormCfg((p) => ({ ...p, promptpay_id: e.target.value }))}
                   placeholder="เบอร์พร้อมเพย์ 10 หลัก หรือเลขประจำตัว 13 หลัก"
+                  className="w-full h-10 px-3 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:border-[#1f6f43]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  ชื่อบัญชีพร้อมเพย์ (แสดงใต้ QR Code)
+                </label>
+                <input
+                  type="text"
+                  value={formCfg.promptpay_account_name || ''}
+                  onChange={(e) =>
+                    setFormCfg((p) => ({ ...p, promptpay_account_name: e.target.value }))
+                  }
+                  placeholder="เช่น นายนำโชค พันธุ์วิชัย"
                   className="w-full h-10 px-3 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:border-[#1f6f43]"
                 />
               </div>
@@ -1113,6 +1134,7 @@ export default function AdminPage() {
             </div>
           </form>
         )}
+
 
         {/* TAB 4: STORAGE & AUDIT LOGS */}
         {tab === 'logs' && (

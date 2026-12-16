@@ -551,19 +551,26 @@ export default function UserPage() {
     }
   }
 
-  async function handleSaveQrImage() {
+    async function handleSaveQrImage() {
     if (!order || !qrSvgRef.current) return
+    const ppNumber =
+      order.payment?.promptpay_id || publicCfg?.promptpay_id || publicCfg?.promptpay_masked || ''
+    const ppAccountName =
+      order.payment?.promptpay_account_name ||
+      publicCfg?.promptpay_account_name ||
+      'นายนำโชค พันธุ์วิชัย'
     await exportQrCardPng({
       svgElement: qrSvgRef.current,
       headerTitle: 'THAI QR PAYMENT · PROMPTPAY',
       shopName: order.shop_name || publicCfg?.shop_name || 'ระบบบริการพิมพ์เอกสาร',
       amountText: `฿${formatBaht(order.amount_satang)} บาท`,
-      subLine1: `รหัสออเดอร์: ${order.id} (${order.page_plan.length} หน้า × ${order.copies} ชุด)`,
-      subLine2: 'สแกนด้วยแอปพลิเคชันธนาคารทุกธนาคาร แล้วแนบสลิปที่หน้าเว็บไซต์',
+      subLine1: `ชื่อบัญชี: ${ppAccountName} (${ppNumber})`,
+      subLine2: `รหัสออเดอร์: ${order.id} (${order.page_plan.length} หน้า × ${order.copies} ชุด)`,
       filename: `QR_${order.id}.png`,
     })
     showToast('บันทึกรูปภาพ QR Code ลงเครื่องแล้ว')
   }
+
 
   async function handleBackToEditDocument() {
     if (order && token) {
@@ -664,7 +671,7 @@ export default function UserPage() {
 
       {publicCfg?.announcement && (
         <div className="bg-[#1e6541] text-white text-xs sm:text-sm py-2 px-4 text-center font-medium">
-          ประกาศ: {publicCfg.announcement}
+          ประกาศ : {publicCfg.announcement}
         </div>
       )}
 
@@ -1311,7 +1318,7 @@ export default function UserPage() {
           </section>
         )}
 
-        {/* ==================== STEP 3: PAYMENT ==================== */}
+              {/* ==================== STEP 3: PAYMENT ==================== */}
         {step === 3 && order && (
           <section className="max-w-md mx-auto bg-white border border-neutral-200/90 rounded-2xl p-6 sm:p-7 shadow-sm">
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -1339,9 +1346,22 @@ export default function UserPage() {
                 <div className="p-3 bg-white rounded-xl border border-neutral-200">
                   <QRCodeSVG ref={qrSvgRef} value={order.payment?.qr_payload || ''} size={196} level="M" />
                 </div>
-                <p className="text-[11px] text-neutral-500 mt-2.5">
-                  พร้อมเพย์ {publicCfg?.promptpay_masked || ''} ({order.page_plan.length} หน้า × {order.copies} ชุด)
-                </p>
+                <div className="mt-3 text-center space-y-0.5">
+                  <p className="text-sm font-semibold text-neutral-900">
+                    ชื่อบัญชี:{' '}
+                    {order.payment?.promptpay_account_name ||
+                      publicCfg?.promptpay_account_name ||
+                      'นายนำโชค พันธุ์วิชัย'}
+                  </p>
+                  <p className="text-xs text-neutral-600 font-medium">
+                    พร้อมเพย์{' '}
+                    {order.payment?.promptpay_id ||
+                      publicCfg?.promptpay_id ||
+                      publicCfg?.promptpay_masked ||
+                      ''}{' '}
+                    ({order.page_plan.length} หน้า × {order.copies} ชุด)
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={handleSaveQrImage}
@@ -1395,6 +1415,7 @@ export default function UserPage() {
             </button>
           </section>
         )}
+
 
         {/* ==================== STEP 4: PRINT STATUS ==================== */}
         {step === 4 && order && (

@@ -73,9 +73,12 @@ class Settings(BaseSettings):
     color_min_pixels: int = 20
     blank_ratio_threshold: float = 0.0005
 
+    shop_name: str = "ระบบบริการพิมพ์เอกสาร"
     promptpay_id: str = "0982255520"
     promptpay_name: str = "ระบบบริการพิมพ์เอกสาร"
+    promptpay_account_name: str = "นายนำโชค พันธุ์วิชัย"
     payment_expire_minutes: int = 15
+
 
     admin_pin: str = "123456"
     agent_secret: str = "pi-secret-key-change-me"
@@ -125,10 +128,11 @@ def to_iso(dt: datetime | str | None) -> str | None:
 def mask_promptpay(pp_id: str) -> str:
     digits = "".join(c for c in (pp_id or "") if c.isdigit())
     if len(digits) == 10:
-        return f"{digits[:3]}-XXX-{digits[6:]}"
+        return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
     if len(digits) == 13:
-        return f"{digits[:1]}-XXXX-XXXXX-{digits[10:12]}-{digits[12:]}"
+        return f"{digits[:1]}-{digits[1:5]}-{digits[5:10]}-{digits[10:12]}-{digits[12:]}"
     return digits
+
 
 
 # ==================== DOCKER S3 STORAGE ====================
@@ -324,8 +328,10 @@ def init_db() -> None:
         "price_color_satang": str(settings.price_color_satang),
         "color_ratio_threshold": str(settings.color_ratio_threshold),
         "max_copies": str(settings.max_copies),
+        "shop_name": settings.shop_name,
         "promptpay_id": settings.promptpay_id,
         "promptpay_name": settings.promptpay_name,
+        "promptpay_account_name": settings.promptpay_account_name,
         "maintenance_mode": "0",
         "auto_approve_slip": "0",
         "announcement": "",
@@ -333,6 +339,7 @@ def init_db() -> None:
         "admin_pin": settings.admin_pin,
         "last_pi_seen": "",
     }
+
     with tx() as conn:
         for k, v in defaults.items():
             conn.execute(
@@ -1112,7 +1119,15 @@ def public_config():
     st = printer.status()
     q_sum = get_queue_summary()
     pp_id = get_setting("promptpay_id", settings.promptpay_id)
-    shop_name = get_setting("promptpay_name", settings.promptpay_name) or "ระบบบริการพิมพ์เอกสาร"
+    shop_name = (
+        get_setting("shop_name", "")
+        or get_setting("promptpay_name", settings.promptpay_name)
+        or "ระบบบริการพิมพ์เอกสาร"
+    )
+    pp_account_name = (
+        get_setting("promptpay_account_name", settings.promptpay_account_name)
+        or "นายนำโชค พันธุ์วิชัย"
+    )
     maint = get_setting("maintenance_mode", "0") == "1"
 
     return {
@@ -1123,8 +1138,10 @@ def public_config():
         "announcement": get_setting("announcement", ""),
         "kiosk_url": get_setting("kiosk_url", "http://localhost:5173"),
         "promptpay_configured": bool(pp_id.strip()),
+        "promptpay_id": mask_promptpay(pp_id),
         "promptpay_masked": mask_promptpay(pp_id),
         "promptpay_name": shop_name,
+        "promptpay_account_name": pp_account_name,
         "pricing": pricing,
         "queue": q_sum,
         "printer": {
@@ -1133,6 +1150,7 @@ def public_config():
             "reasons": st.reasons,
         },
     }
+
 
 
 @app.get("/api/public/queue")
@@ -1239,7 +1257,16 @@ def get_order_view(order_id: str, include_qr: bool = True) -> dict:
     st = printer.status()
     pos, ahead, wait_sec = get_order_queue_position(order_id)
     plan = o["page_plan"] if isinstance(o["page_plan"], list) else json.loads(o["page_plan"])
-    shop_name = get_setting("promptpay_name", settings.promptpay_name) or "ระบบบริการพิมพ์เอกสาร"
+    pp_id = get_setting("promptpay_id", settings.promptpay_id)
+    shop_name = (
+        get_setting("shop_name", "")
+        or get_setting("promptpay_name", settings.promptpay_name)
+        or "ระบบบริการพิมพ์เอกสาร"
+    )
+    pp_account_name = (
+        get_setting("promptpay_account_name", settings.promptpay_account_name)
+        or "นายนำโชค พันธุ์วิชัย"
+    )
 
     pay_view = None
     if p:
@@ -1250,7 +1277,9 @@ def get_order_view(order_id: str, include_qr: bool = True) -> dict:
             "slip_uploaded_at": to_iso(p["slip_uploaded_at"]),
             "expires_at": to_iso(p["expires_at"]),
             "paid_at": to_iso(p["paid_at"]),
+            "promptpay_id": mask_promptpay(pp_id),
             "promptpay_name": shop_name,
+            "promptpay_account_name": pp_account_name,
         }
 
     return {
@@ -1279,6 +1308,7 @@ def get_order_view(order_id: str, include_qr: bool = True) -> dict:
         },
         "created_at": to_iso(o["created_at"]),
     }
+
 
 
 @app.post("/api/orders")
@@ -1466,14 +1496,21 @@ def admin_overview(_: bool = Depends(verify_admin)):
 
     st = printer.status()
     pricing = get_runtime_pricing()
-    shop_name = get_setting("promptpay_name", settings.promptpay_name) or "ระบบบริการพิมพ์เอกสาร"
+    shop_name = (
+        get_setting("shop_name", "")
+        or get_setting("promptpay_name", settings.promptpay_name)
+        or "ระบบบริการพิมพ์เอกสาร"
+    )
+    pp_account_name = (
+        get_setting("promptpay_account_name", settings.promptpay_account_name)
+        or "นายนำโชค พันธุ์วิชัย"
+    )
     maint = get_setting("maintenance_mode", "0") == "1"
     pending_cnt = int(slips["cnt"]) if slips else 0
     last_pi = get_setting("last_pi_seen", "") or None
 
     return {
         "stats": {
-            # คีย์สำหรับ AdminPage.jsx
             "revenue_today_satang": int(rev.get("today_revenue_satang", 0)),
             "revenue_total_satang": int(rev.get("total_revenue_satang", 0)),
             "pending_slip_orders": pending_cnt,
@@ -1482,7 +1519,6 @@ def admin_overview(_: bool = Depends(verify_admin)):
             "color_sheets_printed": int(rev.get("color_sheets_used", 0)),
             "stored_documents": int(doc_stat.get("cnt", 0)),
             "stored_bytes": int(doc_stat.get("bytes", 0)),
-            # คีย์สำรองเดิม
             "today_revenue_satang": int(rev.get("today_revenue_satang", 0)),
             "total_revenue_satang": int(rev.get("total_revenue_satang", 0)),
             "pending_slip_count": pending_cnt,
@@ -1500,6 +1536,7 @@ def admin_overview(_: bool = Depends(verify_admin)):
             **pricing,
             "shop_name": shop_name,
             "promptpay_name": shop_name,
+            "promptpay_account_name": pp_account_name,
             "promptpay_id": get_setting("promptpay_id", settings.promptpay_id),
             "service_open": not maint,
             "maintenance_mode": maint,
@@ -1509,6 +1546,7 @@ def admin_overview(_: bool = Depends(verify_admin)):
         },
         "queue": get_queue_summary(),
     }
+
 
 
 @app.get("/api/admin/orders")
@@ -1714,8 +1752,12 @@ def admin_update_settings(body: dict, _: bool = Depends(verify_admin)):
             set_setting(conn, "max_copies", str(max(1, int(body["max_copies"]))))
         if "promptpay_id" in body:
             set_setting(conn, "promptpay_id", str(body["promptpay_id"]).strip())
+        if "promptpay_account_name" in body:
+            set_setting(conn, "promptpay_account_name", str(body["promptpay_account_name"]).strip())
         if "shop_name" in body:
-            set_setting(conn, "promptpay_name", str(body["shop_name"]).strip())
+            clean_shop = str(body["shop_name"]).strip()
+            set_setting(conn, "shop_name", clean_shop)
+            set_setting(conn, "promptpay_name", clean_shop)
         elif "promptpay_name" in body:
             set_setting(conn, "promptpay_name", str(body["promptpay_name"]).strip())
         if "service_open" in body:
@@ -1734,6 +1776,7 @@ def admin_update_settings(body: dict, _: bool = Depends(verify_admin)):
         safe_log = {k: v for k, v in body.items() if k != "new_admin_pin"}
         audit(conn, "admin", "settings_updated", None, json.dumps(safe_log, ensure_ascii=False))
     return {"ok": True, "pricing": get_runtime_pricing()}
+
 
 
 @app.post("/api/admin/printer")
