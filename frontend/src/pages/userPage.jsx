@@ -1348,7 +1348,7 @@ export default function UserPage() {
                 </div>
                 <div className="mt-3 text-center space-y-0.5">
                   <p className="text-sm font-semibold text-neutral-900">
-                    ชื่อบัญชี:{' '}
+                    ชื่อบัญชี :{' '}
                     {order.payment?.promptpay_account_name ||
                       publicCfg?.promptpay_account_name ||
                       'นายนำโชค พันธุ์วิชัย'}

@@ -1606,40 +1606,198 @@ def admin_list_orders(
     return {"orders": out}
 
 
-@app.get("/api/admin/orders/export.csv")
-def admin_export_csv(_: bool = Depends(verify_admin)):
+@app.get("/api/admin/analytics")
+def admin_analytics(days: int = Query(default=7, ge=7, le=90), _: bool = Depends(verify_admin)):
     rows = query(
         """
-        SELECT o.id, o.created_at, d.original_name, o.status, p.status AS payment_status,
-               o.mono_pages, o.color_pages, o.copies, o.amount_satang
-        FROM orders o
-        JOIN documents d ON d.id = o.document_id
-        LEFT JOIN payments p ON p.order_id = o.id
-        ORDER BY o.created_at DESC
-        LIMIT 1000
-        """
+        WITH date_series AS (
+          SELECT ((NOW() AT TIME ZONE 'Asia/Bangkok')::date - offs) AS d
+          FROM generate_series(%s::int - 1, 0, -1) AS offs
+        ),
+        agg AS (
+          SELECT
+            (created_at AT TIME ZONE 'Asia/Bangkok')::date AS d,
+            COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN amount_satang ELSE 0 END), 0) AS revenue_satang,
+            COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN 1 ELSE 0 END), 0) AS paid_orders,
+            COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders,
+            COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN mono_pages * copies ELSE 0 END), 0) AS mono_sheets,
+            COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN color_pages * copies ELSE 0 END), 0) AS color_sheets
+          FROM orders
+          WHERE (created_at AT TIME ZONE 'Asia/Bangkok')::date >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - (%s::int - 1)
+          GROUP BY 1
+        )
+        SELECT
+          TO_CHAR(ds.d, 'YYYY-MM-DD') AS date,
+          TO_CHAR(ds.d, 'DD/MM') AS label,
+          COALESCE(agg.revenue_satang, 0) AS revenue_satang,
+          COALESCE(agg.paid_orders, 0) AS paid_orders,
+          COALESCE(agg.cancelled_orders, 0) AS cancelled_orders,
+          COALESCE(agg.mono_sheets, 0) AS mono_sheets,
+          COALESCE(agg.color_sheets, 0) AS color_sheets
+        FROM date_series ds
+        LEFT JOIN agg ON agg.d = ds.d
+        ORDER BY ds.d ASC
+        """,
+        (days, days),
     )
+
+    daily = [
+        {
+            "date": r["date"],
+            "label": r["label"],
+            "revenue_satang": int(r["revenue_satang"] or 0),
+            "paid_orders": int(r["paid_orders"] or 0),
+            "cancelled_orders": int(r["cancelled_orders"] or 0),
+            "mono_sheets": int(r["mono_sheets"] or 0),
+            "color_sheets": int(r["color_sheets"] or 0),
+        }
+        for r in rows
+    ]
+    total_rev = sum(d["revenue_satang"] for d in daily)
+    total_ord = sum(d["paid_orders"] for d in daily)
+    total_cancel = sum(d["cancelled_orders"] for d in daily)
+    total_mono = sum(d["mono_sheets"] for d in daily)
+    total_color = sum(d["color_sheets"] for d in daily)
+
+    return {
+        "days": days,
+        "daily": daily,
+        "summary": {
+            "revenue_satang": total_rev,
+            "paid_orders": total_ord,
+            "avg_order_satang": int(round(total_rev / total_ord)) if total_ord > 0 else 0,
+            "cancelled_orders": total_cancel,
+            "mono_sheets": total_mono,
+            "color_sheets": total_color,
+        },
+    }
+
+
+@app.get("/api/admin/analytics/export.csv")
+def admin_export_analytics_csv(
+    days: int = Query(default=30, ge=1, le=365),
+    report_type: str = Query(default="daily"),
+    _: bool = Depends(verify_admin),
+):
     buf = io.StringIO()
     buf.write("\ufeff")
     writer = csv.writer(buf)
-    writer.writerow(["Order ID", "Created At", "Document", "Status", "Payment", "Mono Pages", "Color Pages", "Copies", "Amount (THB)"])
-    for r in rows:
+
+    if report_type == "orders":
+        rows = query(
+            """
+            SELECT
+              o.id,
+              TO_CHAR(o.created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI:SS') AS created_th,
+              d.original_name,
+              o.status,
+              p.status AS payment_status,
+              o.color_mode,
+              o.mono_pages,
+              o.color_pages,
+              o.blank_pages,
+              o.copies,
+              o.amount_satang
+            FROM orders o
+            JOIN documents d ON d.id = o.document_id
+            LEFT JOIN payments p ON p.order_id = o.id
+            WHERE (o.created_at AT TIME ZONE 'Asia/Bangkok')::date >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - (%s::int - 1)
+            ORDER BY o.created_at DESC
+            """,
+            (days,),
+        )
         writer.writerow([
-            r["id"],
-            to_iso(r["created_at"]),
-            r["original_name"],
-            r["status"],
-            _normalize_payment_status(r["payment_status"]),
-            r["mono_pages"],
-            r["color_pages"],
-            r["copies"],
-            f"{r['amount_satang'] / 100:.2f}",
+            "รหัสออเดอร์",
+            "วัน-เวลา (ไทย)",
+            "ชื่อไฟล์เอกสาร",
+            "สถานะออเดอร์",
+            "สถานะชำระเงิน",
+            "โหมดสี",
+            "หน้าขาวดำ",
+            "หน้าสี",
+            "หน้าว่าง",
+            "จำนวนชุด",
+            "รวมแผ่นพิมพ์",
+            "ยอดชำระ (บาท)",
         ])
+        for r in rows:
+            sheets = (int(r["mono_pages"] or 0) + int(r["color_pages"] or 0)) * int(r["copies"] or 1)
+            writer.writerow([
+                r["id"],
+                r["created_th"] or "",
+                r["original_name"] or "",
+                r["status"],
+                _normalize_payment_status(r["payment_status"]),
+                r["color_mode"],
+                r["mono_pages"],
+                r["color_pages"],
+                r["blank_pages"],
+                r["copies"],
+                sheets,
+                f"{(r['amount_satang'] or 0) / 100:.2f}",
+            ])
+        filename = f"printkiosk_orders_{days}d.csv"
+    else:
+        rows = query(
+            """
+            WITH date_series AS (
+              SELECT ((NOW() AT TIME ZONE 'Asia/Bangkok')::date - offs) AS d
+              FROM generate_series(%s::int - 1, 0, -1) AS offs
+            ),
+            agg AS (
+              SELECT
+                (created_at AT TIME ZONE 'Asia/Bangkok')::date AS d,
+                COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN 1 ELSE 0 END), 0) AS paid_orders,
+                COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders,
+                COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN mono_pages * copies ELSE 0 END), 0) AS mono_sheets,
+                COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN color_pages * copies ELSE 0 END), 0) AS color_sheets,
+                COALESCE(SUM(CASE WHEN status IN ('paid','queued','printing','completed') THEN amount_satang ELSE 0 END), 0) AS revenue_satang
+              FROM orders
+              WHERE (created_at AT TIME ZONE 'Asia/Bangkok')::date >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - (%s::int - 1)
+              GROUP BY 1
+            )
+            SELECT
+              TO_CHAR(ds.d, 'YYYY-MM-DD') AS date_str,
+              COALESCE(agg.paid_orders, 0) AS paid_orders,
+              COALESCE(agg.cancelled_orders, 0) AS cancelled_orders,
+              COALESCE(agg.mono_sheets, 0) AS mono_sheets,
+              COALESCE(agg.color_sheets, 0) AS color_sheets,
+              COALESCE(agg.revenue_satang, 0) AS revenue_satang
+            FROM date_series ds
+            LEFT JOIN agg ON agg.d = ds.d
+            ORDER BY ds.d DESC
+            """,
+            (days, days),
+        )
+        writer.writerow([
+            "วันที่",
+            "ออเดอร์ชำระแล้ว (รายการ)",
+            "ออเดอร์ยกเลิก (รายการ)",
+            "กระดาษขาวดำ (แผ่น)",
+            "กระดาษสี (แผ่น)",
+            "รวมกระดาษทั้งหมด (แผ่น)",
+            "รายได้รวม (บาท)",
+        ])
+        for r in rows:
+            mono_s = int(r["mono_sheets"] or 0)
+            color_s = int(r["color_sheets"] or 0)
+            writer.writerow([
+                r["date_str"],
+                int(r["paid_orders"] or 0),
+                int(r["cancelled_orders"] or 0),
+                mono_s,
+                color_s,
+                mono_s + color_s,
+                f"{int(r['revenue_satang'] or 0) / 100:.2f}",
+            ])
+        filename = f"printkiosk_daily_revenue_{days}d.csv"
+
     return StreamingResponse(
         iter([buf.getvalue().encode("utf-8")]),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=printkiosk_orders.csv"},
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
 
 
 @app.get("/api/admin/orders/{order_id}/slip")

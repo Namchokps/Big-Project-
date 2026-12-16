@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import {
   AlertTriangle,
   ArrowUp,
+  BarChart3,
   Check,
   Download,
   ExternalLink,
@@ -23,18 +24,154 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import {
-  exportQrCardPng,
-  formatBaht,
-  formatBytes,
-  formatDateTime,
-  statusBadgeMeta,
-} from '../utils/kioskHelpers'
+import * as kioskHelpers from '../utils/kioskHelpers'
 
 const FAULT_LABELS = {
   offline: 'เครื่องพิมพ์ออฟไลน์',
   'media-jam': 'กระดาษติด (Paper Jam)',
   'media-empty': 'กระดาษหมด (Paper Empty)',
+}
+
+function formatBaht(satang) {
+  if (typeof kioskHelpers.formatBaht === 'function') {
+    return kioskHelpers.formatBaht(satang)
+  }
+  return ((Number(satang) || 0) / 100).toLocaleString('th-TH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+function formatBytes(bytes) {
+  if (typeof kioskHelpers.formatBytes === 'function') {
+    return kioskHelpers.formatBytes(bytes)
+  }
+  const b = Number(bytes) || 0
+  if (b < 1024) return `${b} B`
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function formatDateTime(iso) {
+  if (typeof kioskHelpers.formatDateTime === 'function') {
+    return kioskHelpers.formatDateTime(iso)
+  }
+  if (!iso) return '-'
+  try {
+    return new Date(iso).toLocaleString('th-TH', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+  } catch {
+    return String(iso)
+  }
+}
+
+async function exportQrCardPng(opts) {
+  if (typeof kioskHelpers.exportQrCardPng === 'function') {
+    return kioskHelpers.exportQrCardPng(opts)
+  }
+  const { svgElement, headerTitle, shopName, amountText, subLine1, subLine2, filename } = opts || {}
+  if (!svgElement) return
+  const serializer = new XMLSerializer()
+  const svgStr = serializer.serializeToString(svgElement)
+  const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
+  const url = URL.createObjectURL(svgBlob)
+  const img = new Image()
+  await new Promise((resolve, reject) => {
+    img.onload = resolve
+    img.onerror = reject
+    img.src = url
+  })
+  const canvas = document.createElement('canvas')
+  canvas.width = 600
+  canvas.height = 760
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#1f6f43'
+  ctx.fillRect(0, 0, canvas.width, 72)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = 'bold 20px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(headerTitle || 'SCAN TO PRINT', canvas.width / 2, 44)
+  ctx.fillStyle = '#171717'
+  ctx.font = 'bold 26px sans-serif'
+  ctx.fillText(shopName || 'ระบบบริการพิมพ์เอกสาร', canvas.width / 2, 130)
+  ctx.drawImage(img, (canvas.width - 340) / 2, 170, 340, 340)
+  URL.revokeObjectURL(url)
+  ctx.fillStyle = '#1f6f43'
+  ctx.font = 'bold 22px sans-serif'
+  ctx.fillText(amountText || '', canvas.width / 2, 565)
+  ctx.fillStyle = '#404040'
+  ctx.font = '18px monospace'
+  ctx.fillText(subLine1 || '', canvas.width / 2, 610)
+  ctx.fillStyle = '#737373'
+  ctx.font = '16px sans-serif'
+  ctx.fillText(subLine2 || '', canvas.width / 2, 650)
+  const a = document.createElement('a')
+  a.href = canvas.toDataURL('image/png')
+  a.download = filename || 'Kiosk_Poster_QR.png'
+  a.click()
+}
+
+function statusBadgeMeta(status, paymentStatus) {
+  if (typeof kioskHelpers.statusBadgeMeta === 'function') {
+    return kioskHelpers.statusBadgeMeta(status, paymentStatus)
+  }
+  if (
+    ['awaiting_payment', 'pending_verify', 'verifying'].includes(status) &&
+    ['verifying', 'slip_uploaded'].includes(paymentStatus)
+  ) {
+    return {
+      label: 'รอตรวจสลิป',
+      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+    }
+  }
+  const map = {
+    awaiting_payment: {
+      label: 'รอชำระเงิน',
+      cls: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+    },
+    pending_verify: {
+      label: 'รอตรวจสลิป',
+      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+    },
+    verifying: {
+      label: 'รอตรวจสลิป',
+      cls: 'bg-amber-50 text-amber-800 border-amber-200',
+    },
+    paid: {
+      label: 'ชำระแล้ว',
+      cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    },
+    queued: {
+      label: 'รอคิวพิมพ์',
+      cls: 'bg-blue-50 text-blue-800 border-blue-200',
+    },
+    printing: {
+      label: 'กำลังพิมพ์',
+      cls: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    },
+    completed: {
+      label: 'พิมพ์สำเร็จ',
+      cls: 'bg-emerald-50 text-[#1f6f43] border-emerald-200',
+    },
+    failed: {
+      label: 'พิมพ์ไม่ผ่าน',
+      cls: 'bg-red-50 text-red-700 border-red-200',
+    },
+    cancelled: {
+      label: 'ยกเลิก',
+      cls: 'bg-neutral-100 text-neutral-500 border-neutral-200',
+    },
+  }
+  return (
+    map[status] || {
+      label: status || '-',
+      cls: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+    }
+  )
 }
 
 export default function AdminPage() {
@@ -47,6 +184,8 @@ export default function AdminPage() {
   const [overview, setOverview] = useState(null)
   const [orders, setOrders] = useState([])
   const [logs, setLogs] = useState([])
+  const [analyticsDays, setAnalyticsDays] = useState(7)
+  const [analytics, setAnalytics] = useState({ daily: [], summary: {} })
   const [statusFilter, setStatusFilter] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [logSearch, setLogSearch] = useState('')
@@ -114,8 +253,10 @@ export default function AdminPage() {
             max_copies: String(s.max_copies ?? 100),
             new_admin_pin: '',
           })
+          if (s.kiosk_url) {
+            setKioskEntryUrl(s.kiosk_url)
+          }
         }
-
 
         const apiStatus = statusFilter === 'failed' ? 'all' : statusFilter
         const ordRes = await fetch(
@@ -127,13 +268,18 @@ export default function AdminPage() {
           setOrders(rawOrders)
         }
 
+        if (tab === 'analytics') {
+          const anaRes = await fetch(`/api/admin/analytics?days=${analyticsDays}`, { headers })
+          if (anaRes.ok) setAnalytics(await anaRes.json())
+        }
+
         if (tab === 'logs') {
           const logRes = await fetch('/api/admin/audit-logs', { headers })
           if (logRes.ok) setLogs((await logRes.json()).logs || [])
         }
       } catch (_) {}
     },
-    [statusFilter, searchQuery, tab]
+    [statusFilter, searchQuery, tab, analyticsDays]
   )
 
   useEffect(() => {
@@ -187,7 +333,7 @@ export default function AdminPage() {
     setConfirmDialog({ title, desc, confirmText, danger, onConfirm })
   }
 
-    async function handleSaveSettings(e) {
+  async function handleSaveSettings(e) {
     e.preventDefault()
     const payload = {
       shop_name: formCfg.shop_name.trim() || 'ระบบบริการพิมพ์เอกสาร',
@@ -210,7 +356,6 @@ export default function AdminPage() {
       setFormCfg((p) => ({ ...p, new_admin_pin: '' }))
     }
   }
-
 
   const displayedOrders = useMemo(() => {
     if (statusFilter === 'failed') return orders.filter((o) => o.status === 'failed')
@@ -506,7 +651,7 @@ export default function AdminPage() {
         </div>
 
         {/* TAB NAVIGATION */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-5 bg-white p-1.5 rounded-2xl border border-neutral-200 shadow-sm">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 mb-5 bg-white p-1.5 rounded-2xl border border-neutral-200 shadow-sm">
           {[
             {
               k: 'orders',
@@ -514,6 +659,7 @@ export default function AdminPage() {
               icon: Layers,
               badge: st.pending_slip_orders > 0 ? st.pending_slip_orders : null,
             },
+            { k: 'analytics', label: 'สถิติรายได้ & รายงาน', icon: BarChart3 },
             { k: 'kiosk', label: 'ควบคุมหน้าร้าน & ป้าย QR', icon: SlidersHorizontal },
             { k: 'settings', label: 'ตั้งค่าราคา & พร้อมเพย์', icon: Settings },
             { k: 'logs', label: 'คลังไฟล์ & ประวัติระบบ', icon: History },
@@ -524,7 +670,7 @@ export default function AdminPage() {
                 key={item.k}
                 type="button"
                 onClick={() => setTab(item.k)}
-                className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                   tab === item.k
                     ? 'bg-[#1f6f43] text-white shadow-sm'
                     : 'text-neutral-600 hover:bg-neutral-100'
@@ -583,7 +729,7 @@ export default function AdminPage() {
                   {searchQuery && (
                     <button
                       type="button"
-                      onClick={() => setSearchQuery('')}
+                      onClick={() => setSearchQuery('') }
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -799,16 +945,209 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* TAB: ANALYTICS & EXPORT */}
+        {tab === 'analytics' &&
+          (() => {
+            const dailyList = analytics?.daily || []
+            const sum = analytics?.summary || {}
+            const maxRev = Math.max(...dailyList.map((d) => d.revenue_satang || 0), 100)
+
+            return (
+              <div className="space-y-5">
+                {/* HEADER & EXPORT CONTROLS */}
+                <div className="bg-white border border-neutral-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                  <div>
+                    <h2 className="font-bold text-base text-neutral-900 flex items-center gap-2">
+                      <BarChart3 className="w-5 h-5 text-[#1f6f43]" />
+                      วิเคราะห์สถิติรายได้ & ส่งออกรายงานบัญชี
+                    </h2>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      สรุปยอดขายและปริมาณกระดาษตามเวลาประเทศไทย พร้อมส่งออกไฟล์ CSV เปิดใน Excel ได้ทันที
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-xl border border-neutral-200 p-1 bg-neutral-50">
+                      {[
+                        { d: 7, label: '7 วันล่าสุด' },
+                        { d: 30, label: '30 วันล่าสุด' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.d}
+                          type="button"
+                          onClick={() => setAnalyticsDays(opt.d)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            analyticsDays === opt.d
+                              ? 'bg-[#1f6f43] text-white shadow-sm'
+                              : 'text-neutral-600 hover:text-neutral-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <a
+                      href={`/api/admin/analytics/export.csv?days=${analyticsDays}&report_type=daily&pin=${encodeURIComponent(pin)}`}
+                      className="h-9 px-3.5 rounded-xl bg-[#1f6f43] hover:bg-[#185835] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                      <FileSpreadsheet className="w-4 h-4" />
+                      โหลดสรุปรายวัน (.CSV)
+                    </a>
+
+                    <a
+                      href={`/api/admin/analytics/export.csv?days=${analyticsDays}&report_type=orders&pin=${encodeURIComponent(pin)}`}
+                      className="h-9 px-3.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Download className="w-4 h-4 text-[#1f6f43]" />
+                      โหลดรายการออเดอร์ (.CSV)
+                    </a>
+                  </div>
+                </div>
+
+                {/* PERIOD KPI SUMMARY */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="bg-white border border-neutral-200 rounded-xl p-4 shadow-sm">
+                    <div className="text-xs text-neutral-500">รายได้รวม ({analyticsDays} วัน)</div>
+                    <div className="text-xl font-bold text-[#1f6f43] tabular-nums mt-1">
+                      ฿{formatBaht(sum.revenue_satang || 0)}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-neutral-200 rounded-xl p-4 shadow-sm">
+                    <div className="text-xs text-neutral-500">ออเดอร์ชำระสำเร็จ</div>
+                    <div className="text-xl font-bold text-neutral-900 tabular-nums mt-1">
+                      {sum.paid_orders || 0} รายการ
+                    </div>
+                  </div>
+                  <div className="bg-white border border-neutral-200 rounded-xl p-4 shadow-sm">
+                    <div className="text-xs text-neutral-500">ยอดเฉลี่ยต่อออเดอร์</div>
+                    <div className="text-xl font-bold text-neutral-900 tabular-nums mt-1">
+                      ฿{formatBaht(sum.avg_order_satang || 0)}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-neutral-200 rounded-xl p-4 shadow-sm">
+                    <div className="text-xs text-neutral-500">กระดาษที่ใช้ ({analyticsDays} วัน)</div>
+                    <div className="text-sm font-bold text-neutral-900 tabular-nums mt-1.5">
+                      ขาวดำ {sum.mono_sheets || 0} · สี {sum.color_sheets || 0} แผ่น
+                    </div>
+                  </div>
+                </div>
+
+                {/* BAR CHART */}
+                <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-bold text-sm text-neutral-900">
+                      กราฟเปรียบเทียบรายได้รายวัน ({analyticsDays} วันย้อนหลัง)
+                    </h3>
+                    <span className="text-xs text-neutral-400">หน่วย: บาท (THB)</span>
+                  </div>
+
+                  <div className="overflow-x-auto minimal-scroll pb-2">
+                    <div
+                      className="h-60 flex items-end gap-2 pt-8 px-2 border-b border-neutral-200"
+                      style={{ minWidth: analyticsDays > 7 ? `${analyticsDays * 38}px` : '100%' }}
+                    >
+                      {dailyList.map((d) => {
+                        const heightPct =
+                          d.revenue_satang > 0
+                            ? Math.max(6, Math.round((d.revenue_satang / maxRev) * 100))
+                            : 2
+                        return (
+                          <div
+                            key={d.date}
+                            className="flex-1 flex flex-col items-center justify-end h-full group"
+                          >
+                            <div className="text-[10px] font-semibold text-neutral-600 tabular-nums mb-1 opacity-90 group-hover:text-[#1f6f43]">
+                              {d.revenue_satang > 0 ? `฿${formatBaht(d.revenue_satang)}` : '-'}
+                            </div>
+                            <div className="w-full max-w-[42px] h-40 flex items-end justify-center">
+                              <div
+                                style={{ height: `${heightPct}%` }}
+                                title={`${d.date}: ฿${formatBaht(d.revenue_satang)} (${d.paid_orders} ออเดอร์)`}
+                                className={`w-full rounded-t-lg transition-all ${
+                                  d.revenue_satang > 0
+                                    ? 'bg-[#1f6f43] group-hover:bg-[#164f32]'
+                                    : 'bg-neutral-200'
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 pt-2 px-2"
+                      style={{ minWidth: analyticsDays > 7 ? `${analyticsDays * 38}px` : '100%' }}
+                    >
+                      {dailyList.map((d) => (
+                        <div
+                          key={d.date}
+                          className="flex-1 text-center text-[11px] font-medium text-neutral-500 tabular-nums"
+                        >
+                          {d.label}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* DAILY BREAKDOWN TABLE */}
+                <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm">
+                  <h3 className="font-bold text-sm text-neutral-900 mb-3">ตารางสรุปยอดรายวัน</h3>
+                  <div className="overflow-x-auto minimal-scroll">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-neutral-200 text-neutral-500 bg-neutral-50/60">
+                          <th className="py-2.5 px-3 font-semibold">วันที่</th>
+                          <th className="py-2.5 px-3 font-semibold">ออเดอร์สำเร็จ</th>
+                          <th className="py-2.5 px-3 font-semibold">ยกเลิก</th>
+                          <th className="py-2.5 px-3 font-semibold">แผ่นขาวดำ</th>
+                          <th className="py-2.5 px-3 font-semibold">แผ่นสี</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">รายได้รวม</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100">
+                        {[...dailyList].reverse().map((d) => (
+                          <tr key={d.date} className="hover:bg-neutral-50/70">
+                            <td className="py-2.5 px-3 font-mono font-medium text-neutral-800">
+                              {d.date}
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums text-neutral-700">
+                              {d.paid_orders} รายการ
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums text-neutral-500">
+                              {d.cancelled_orders} รายการ
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums text-neutral-700">
+                              {d.mono_sheets} แผ่น
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums text-neutral-700">
+                              {d.color_sheets} แผ่น
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums font-bold text-[#1f6f43] text-right">
+                              ฿{formatBaht(d.revenue_satang)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
+
         {/* TAB 2: KIOSK & PRINTER CONTROL */}
         {tab === 'kiosk' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-white border border-neutral-200 rounded-2xl p-6 space-y-5 shadow-sm">
               <div>
                 <h2 className="font-bold text-base text-neutral-900">
-                  สถานะการเปิดให้บริการ & เครื่องพิมพ์
+                  สถานะการเปิดให้บริการหน้าร้าน
                 </h2>
                 <p className="text-xs text-neutral-500 mt-0.5">
-                  ควบคุมการรับคิว ข้อความประกาศบนหน้าเว็บ และจำลองไฟเตือนเครื่องพิมพ์
+                  ควบคุมการรับคิวและข้อความประกาศบนหัวเว็บลูกค้า
                 </p>
               </div>
 
@@ -834,7 +1173,9 @@ export default function AdminPage() {
                     )
                   }}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 text-white shrink-0 ${
-                    formCfg.service_open ? 'bg-neutral-900 hover:bg-neutral-800' : 'bg-[#1f6f43] hover:bg-[#185835]'
+                    formCfg.service_open
+                      ? 'bg-neutral-900 hover:bg-neutral-800'
+                      : 'bg-[#1f6f43] hover:bg-[#185835]'
                   }`}
                 >
                   {formCfg.service_open ? (
@@ -886,42 +1227,6 @@ export default function AdminPage() {
                   </button>
                 </div>
               </div>
-
-              <div className="pt-3 border-t border-neutral-200">
-                <label className="block text-xs font-semibold text-neutral-700 mb-2">
-                  สถานะเครื่องพิมพ์ / ทดสอบไฟกะพริบเหลือง-แดงหน้าตู้ Kiosk
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { k: '', label: 'ปกติ (พร้อมพิมพ์)' },
-                    { k: 'offline', label: 'เครื่องพิมพ์ออฟไลน์' },
-                    { k: 'media-jam', label: 'กระดาษติด (Jam)' },
-                    { k: 'media-empty', label: 'กระดาษหมด (Empty)' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.k}
-                      type="button"
-                      disabled={isActing}
-                      onClick={() =>
-                        adminAction(
-                          '/api/admin/printer',
-                          { fault: opt.k },
-                          'อัปเดตสถานะเครื่องพิมพ์แล้ว'
-                        )
-                      }
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-medium text-left transition-colors ${
-                        printerFault === opt.k
-                          ? opt.k === ''
-                            ? 'border-[#1f6f43] bg-[#eaf5ee] text-[#1f6f43] font-semibold'
-                            : 'border-red-500 bg-red-50 text-red-700 font-semibold'
-                          : 'border-neutral-200 hover:bg-neutral-50 text-neutral-700'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
 
             <div className="bg-white border border-neutral-200 rounded-2xl p-6 flex flex-col justify-between shadow-sm">
@@ -932,12 +1237,30 @@ export default function AdminPage() {
                 <p className="text-xs text-neutral-500 mt-0.5 mb-4">
                   สำหรับพิมพ์ติดไว้ที่ตู้ Kiosk เพื่อให้ลูกค้าสแกนส่งไฟล์จากมือถือ
                 </p>
-                <input
-                  type="text"
-                  value={kioskEntryUrl}
-                  onChange={(e) => setKioskEntryUrl(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-neutral-300 text-xs font-mono mb-4 focus:outline-none focus:border-[#1f6f43]"
-                />
+                <div className="flex gap-2 mb-4">
+                  <input
+                    type="text"
+                    value={kioskEntryUrl}
+                    onChange={(e) => setKioskEntryUrl(e.target.value)}
+                    placeholder="เช่น http://printer.local"
+                    className="flex-1 h-9 px-3 rounded-lg border border-neutral-300 text-xs font-mono focus:outline-none focus:border-[#1f6f43]"
+                  />
+                  <button
+                    type="button"
+                    disabled={isActing}
+                    onClick={() =>
+                      adminAction(
+                        '/api/admin/settings',
+                        { kiosk_url: kioskEntryUrl },
+                        'บันทึกลิงก์ทางเข้า Kiosk แล้ว'
+                      )
+                    }
+                    className="h-9 px-3.5 rounded-lg border border-neutral-200 hover:bg-neutral-50 text-xs font-semibold text-neutral-700"
+                  >
+                    จำค่า URL
+                  </button>
+                </div>
+
                 <div className="flex flex-col items-center p-5 rounded-xl border border-neutral-200 bg-neutral-50">
                   <div className="p-3 bg-white rounded-xl border border-neutral-200">
                     <QRCodeSVG
@@ -953,10 +1276,11 @@ export default function AdminPage() {
                   <span className="text-[11px] text-neutral-500 font-mono">{kioskEntryUrl}</span>
                 </div>
               </div>
+
               <button
                 type="button"
-                onClick={() =>
-                  exportQrCardPng({
+                onClick={async () => {
+                  await exportQrCardPng({
                     svgElement: entryQrRef.current,
                     headerTitle: 'SCAN TO PRINT · สแกนเพื่อสั่งพิมพ์เอกสาร',
                     shopName: formCfg.shop_name,
@@ -965,7 +1289,8 @@ export default function AdminPage() {
                     subLine2: `ขาวดำ ${formCfg.price_mono_baht} บาท/หน้า · สี ${formCfg.price_color_baht} บาท/หน้า`,
                     filename: 'Kiosk_Poster_QR.png',
                   })
-                }
+                  notify('ดาวน์โหลดป้าย QR Code หน้าร้านเรียบร้อยแล้ว')
+                }}
                 className="mt-4 w-full h-11 rounded-xl bg-[#1f6f43] hover:bg-[#185835] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Download className="w-4 h-4" />
@@ -1134,7 +1459,6 @@ export default function AdminPage() {
             </div>
           </form>
         )}
-
 
         {/* TAB 4: STORAGE & AUDIT LOGS */}
         {tab === 'logs' && (
@@ -1344,4 +1668,3 @@ export default function AdminPage() {
     </div>
   )
 }
-
