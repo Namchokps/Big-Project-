@@ -858,10 +858,31 @@ export default function UserPage() {
             {!serviceOpen ? (
               <div className="border border-neutral-200 rounded-2xl bg-neutral-50 p-10 text-center">
                 <PauseCircle className="w-11 h-11 text-neutral-400 mx-auto mb-2.5" />
-                <p className="font-semibold text-neutral-800">ขณะนี้พักรับคิวพิมพ์ชั่วคราว</p>
-                <p className="text-xs text-neutral-500 mt-1">
-                  {publicCfg?.announcement || 'กรุณารอสักครู่แล้วกลับมาทำรายการใหม่อีกครั้ง'}
+                <p className="font-semibold text-neutral-800">
+                  {publicCfg?.paused_by_paper
+                    ? 'ขณะนี้กระดาษในถาดใกล้หมด พักรับคิวชั่วคราว'
+                    : 'ขณะนี้พักรับคิวพิมพ์ชั่วคราว'}
                 </p>
+                <p className="text-xs text-neutral-500 mt-1">
+                  {publicCfg?.announcement || 'กรุณาติดต่อผู้ดูแลระบบ หรือรอสักครู่แล้วทำรายการใหม่อีกครั้ง'}
+                </p>
+                {(publicCfg?.contact_phone || publicCfg?.contact_line) && (
+                  <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 text-xs">
+                    {publicCfg.contact_phone && (
+                      <a
+                        href={`tel:${publicCfg.contact_phone.replace(/[^0-9+]/g, '')}`}
+                        className="px-3.5 py-1.5 rounded-xl bg-[#1e6541] text-white font-semibold hover:bg-[#164f32]"
+                      >
+                        โทรแจ้งแอดมิน: {publicCfg.contact_phone}
+                      </a>
+                    )}
+                    {publicCfg.contact_line && (
+                      <span className="px-3.5 py-1.5 rounded-xl bg-white border border-neutral-300 text-neutral-800 font-semibold">
+                        Line: {publicCfg.contact_line}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <>
@@ -1672,6 +1693,37 @@ export default function UserPage() {
           </section>
         )}
       </div>
+
+      {(publicCfg?.contact_phone || publicCfg?.contact_line || publicCfg?.paper_remaining !== undefined) && (
+        <footer className="max-w-5xl mx-auto px-4 sm:px-6 pb-8">
+          <div className="pt-4 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
+            <div>
+              {publicCfg?.paper_remaining !== undefined && (
+                <span>
+                  กระดาษ A4 พร้อมพิมพ์:{' '}
+                  <strong className="text-neutral-800 tabular-nums">{publicCfg.paper_remaining} แผ่น</strong>
+                </span>
+              )}
+            </div>
+            {(publicCfg?.contact_phone || publicCfg?.contact_line) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>พบปัญหาการใช้งานติดต่อแอดมิน:</span>
+                {publicCfg.contact_phone && (
+                  <a
+                    href={`tel:${publicCfg.contact_phone.replace(/[^0-9+]/g, '')}`}
+                    className="font-semibold text-[#1e6541] hover:underline"
+                  >
+                    โทร {publicCfg.contact_phone}
+                  </a>
+                )}
+                {publicCfg.contact_line && (
+                  <span className="font-semibold text-neutral-800">Line: {publicCfg.contact_line}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </footer>
+      )}
 
       <QueueDrawerModal
         open={queueDrawerOpen}

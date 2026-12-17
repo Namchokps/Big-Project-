@@ -414,6 +414,13 @@ def audit(conn, actor: str, action: str, order_id: str | None = None, note: str 
     )
 
 
+def _safe_int(val, default: int) -> int:
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
 def transition(
     conn,
     order_id: str,
@@ -433,7 +440,26 @@ def transition(
     ok = cur.rowcount == 1
     if ok:
         audit(conn, actor, f"status->{to_state}", order_id, reason)
+        if to_state == "completed":
+            ord_row = conn.execute(
+                "SELECT mono_pages, color_pages, copies FROM orders WHERE id=%s",
+                (order_id,),
+            ).fetchone()
+            if ord_row:
+                used = (int(ord_row["mono_pages"] or 0) + int(ord_row["color_pages"] or 0)) * int(
+                    ord_row["copies"] or 1
+                )
+                cap_row = conn.execute(
+                    "SELECT value FROM system_settings WHERE key='paper_capacity'"
+                ).fetchone()
+                rem_row = conn.execute(
+                    "SELECT value FROM system_settings WHERE key='paper_remaining'"
+                ).fetchone()
+                cap = max(1, _safe_int(cap_row["value"] if cap_row else None, 500))
+                rem = max(0, _safe_int(rem_row["value"] if rem_row else None, cap))
+                set_setting(conn, "paper_remaining", str(max(0, rem - used)))
     return ok
+
 
 
 # ==================== PROMPTPAY EMVCO QR GENERATOR ====================
@@ -1113,11 +1139,31 @@ def ignore_devtools():
     return Response(content="{}", media_type="application/json")
 
 
+def get_paper_and_contact() -> dict:
+    capacity = max(1, _safe_int(get_setting("paper_capacity", "500"), 500))
+    remaining = max(0, _safe_int(get_setting("paper_remaining", str(capacity)), capacity))
+    threshold = max(0, _safe_int(get_setting("paper_low_threshold", "20"), 20))
+    auto_pause = get_setting("auto_pause_low_paper", "1") == "1"
+    is_low = remaining <= threshold
+    paused_by_paper = auto_pause and is_low
+    return {
+        "paper_capacity": capacity,
+        "paper_remaining": remaining,
+        "paper_low_threshold": threshold,
+        "auto_pause_low_paper": auto_pause,
+        "paper_is_low": is_low,
+        "paused_by_paper": paused_by_paper,
+        "contact_phone": get_setting("contact_phone", ""),
+        "contact_line": get_setting("contact_line", ""),
+    }
+
+
 @app.get("/api/public/config")
 def public_config():
     pricing = get_runtime_pricing()
     st = printer.status()
     q_sum = get_queue_summary()
+    pc = get_paper_and_contact()
     pp_id = get_setting("promptpay_id", settings.promptpay_id)
     shop_name = (
         get_setting("shop_name", "")
@@ -1125,16 +1171,21 @@ def public_config():
         or "ระบบบริการพิมพ์เอกสาร"
     )
     pp_account_name = (
-        get_setting("promptpay_account_name", settings.promptpay_account_name)
+        get_setting(
+            "promptpay_account_name",
+            getattr(settings, "promptpay_account_name", "นายนำโชค พันธุ์วิชัย"),
+        )
         or "นายนำโชค พันธุ์วิชัย"
     )
     maint = get_setting("maintenance_mode", "0") == "1"
+    service_open = (not maint) and (not pc["paused_by_paper"])
 
     return {
         "shop_name": shop_name,
         "service_name": shop_name,
-        "service_open": not maint,
+        "service_open": service_open,
         "maintenance_mode": maint,
+        **pc,
         "announcement": get_setting("announcement", ""),
         "kiosk_url": get_setting("kiosk_url", "http://localhost:5173"),
         "promptpay_configured": bool(pp_id.strip()),
@@ -1151,8 +1202,6 @@ def public_config():
         },
     }
 
-
-
 @app.get("/api/public/queue")
 def public_queue():
     st = printer.status()
@@ -1168,8 +1217,9 @@ def public_lookup_order(order_id: str):
 
 @app.post("/api/documents")
 def upload_doc(background: BackgroundTasks, file: UploadFile = File(...)):
-    if get_setting("maintenance_mode", "0") == "1":
-        raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว กรุณาลองใหม่ภายหลัง")
+    pc = get_paper_and_contact()
+    if get_setting("maintenance_mode", "0") == "1" or pc["paused_by_paper"]:
+        raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว กรุณาติดต่อผู้ดูแลระบบ")
     try:
         doc_id, token = save_upload(file.file, file.filename)
     except DocumentError as e:
@@ -1309,12 +1359,11 @@ def get_order_view(order_id: str, include_qr: bool = True) -> dict:
         "created_at": to_iso(o["created_at"]),
     }
 
-
-
 @app.post("/api/orders")
 def create_order(body: OrderIn, token: str = Depends(get_token)):
-    if get_setting("maintenance_mode", "0") == "1":
-        raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว")
+    pc = get_paper_and_contact()
+    if get_setting("maintenance_mode", "0") == "1" or pc["paused_by_paper"]:
+        raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว หรือกระดาษในถาดใกล้หมด")
     doc = query_one("SELECT * FROM documents WHERE id=%s AND status='ready'", (body.document_id,))
     if not doc or not token_matches(token, doc["token_hash"]):
         raise HTTPException(404, "ไม่พบเอกสารที่พร้อมใช้งาน")
@@ -1322,6 +1371,13 @@ def create_order(body: OrderIn, token: str = Depends(get_token)):
         q = quote_for(body.document_id, body.selected_pages, body.copies, body.color_mode)
     except PricingError as e:
         raise HTTPException(400, str(e))
+
+    needed_sheets = (q.mono_pages + q.color_pages) * q.copies
+    if needed_sheets > pc["paper_remaining"]:
+        raise HTTPException(
+            400,
+            f"กระดาษในถาดเหลือ {pc['paper_remaining']} แผ่น ไม่พอสำหรับรายการนี้ ({needed_sheets} แผ่น) กรุณาลดจำนวนชุดหรือติดต่อแอดมิน",
+        )
 
     order_id = new_id("ord")
     charge_id = new_id("chg")
@@ -1526,6 +1582,10 @@ def admin_overview(_: bool = Depends(verify_admin)):
             "total_orders": int(rev.get("total_orders", 0)),
             "completed_orders": int(rev.get("completed_orders", 0)),
         },
+        "storage": {
+            "file_count": int(doc_stat.get("cnt", 0)),
+            "total_bytes": int(doc_stat.get("bytes", 0)),
+        },
         "printer": {
             "online": st.online,
             "fault": st.fault,
@@ -1534,6 +1594,7 @@ def admin_overview(_: bool = Depends(verify_admin)):
         },
         "settings": {
             **pricing,
+            **get_paper_and_contact(),
             "shop_name": shop_name,
             "promptpay_name": shop_name,
             "promptpay_account_name": pp_account_name,
@@ -1546,8 +1607,6 @@ def admin_overview(_: bool = Depends(verify_admin)):
         },
         "queue": get_queue_summary(),
     }
-
-
 
 @app.get("/api/admin/orders")
 def admin_list_orders(
@@ -1893,7 +1952,6 @@ def admin_cancel_order(order_id: str, _: bool = Depends(verify_admin)):
         )
     return {"ok": True}
 
-
 @app.post("/api/admin/settings")
 def admin_update_settings(body: dict, _: bool = Depends(verify_admin)):
     with tx() as conn:
@@ -1928,14 +1986,31 @@ def admin_update_settings(body: dict, _: bool = Depends(verify_admin)):
             set_setting(conn, "announcement", str(body["announcement"]).strip())
         if "kiosk_url" in body:
             set_setting(conn, "kiosk_url", str(body["kiosk_url"]).strip())
+        if "paper_capacity" in body:
+            set_setting(conn, "paper_capacity", str(max(1, _safe_int(body["paper_capacity"], 500))))
+        if "paper_remaining" in body:
+            set_setting(conn, "paper_remaining", str(max(0, _safe_int(body["paper_remaining"], 0))))
+        if "paper_add" in body:
+            cap_row = conn.execute("SELECT value FROM system_settings WHERE key='paper_capacity'").fetchone()
+            rem_row = conn.execute("SELECT value FROM system_settings WHERE key='paper_remaining'").fetchone()
+            cap = max(1, _safe_int(cap_row["value"] if cap_row else None, 500))
+            rem = max(0, _safe_int(rem_row["value"] if rem_row else None, cap))
+            added = _safe_int(body["paper_add"], 0)
+            set_setting(conn, "paper_remaining", str(min(cap, max(0, rem + added))))
+        if "paper_low_threshold" in body:
+            set_setting(conn, "paper_low_threshold", str(max(0, _safe_int(body["paper_low_threshold"], 20))))
+        if "auto_pause_low_paper" in body:
+            set_setting(conn, "auto_pause_low_paper", "1" if body["auto_pause_low_paper"] else "0")
+        if "contact_phone" in body:
+            set_setting(conn, "contact_phone", str(body["contact_phone"]).strip())
+        if "contact_line" in body:
+            set_setting(conn, "contact_line", str(body["contact_line"]).strip())
         if body.get("new_admin_pin"):
             set_setting(conn, "admin_pin", str(body["new_admin_pin"]).strip())
 
         safe_log = {k: v for k, v in body.items() if k != "new_admin_pin"}
         audit(conn, "admin", "settings_updated", None, json.dumps(safe_log, ensure_ascii=False))
     return {"ok": True, "pricing": get_runtime_pricing()}
-
-
 
 @app.post("/api/admin/printer")
 def set_printer_fault(body: dict, _: bool = Depends(verify_admin)):
