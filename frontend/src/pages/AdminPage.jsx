@@ -212,6 +212,9 @@ export default function AdminPage() {
     paper_remaining: '500',
     paper_low_threshold: '20',
     auto_pause_low_paper: true,
+    auto_schedule_enabled: false,
+    open_time: '08:00',
+    close_time: '20:00',
     contact_phone: '',
     contact_line: '',
     new_admin_pin: '',
@@ -244,7 +247,7 @@ export default function AdminPage() {
         setAuthError('')
         setLastSyncedAt(new Date())
 
-         if (populateForm && ovData.settings) {
+        if (populateForm && ovData.settings) {
           const s = ovData.settings
           setFormCfg({
             shop_name: s.shop_name || 'ระบบบริการพิมพ์เอกสาร',
@@ -261,6 +264,9 @@ export default function AdminPage() {
             paper_remaining: String(s.paper_remaining ?? 500),
             paper_low_threshold: String(s.paper_low_threshold ?? 20),
             auto_pause_low_paper: s.auto_pause_low_paper !== false,
+            auto_schedule_enabled: Boolean(s.auto_schedule_enabled),
+            open_time: s.open_time || '08:00',
+            close_time: s.close_time || '20:00',
             contact_phone: s.contact_phone || '',
             contact_line: s.contact_line || '',
             new_admin_pin: '',
@@ -1162,14 +1168,15 @@ export default function AdminPage() {
             return (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                 <div className="space-y-5">
-                  {/* กล่องที่ 1: เปิด-ปิดหน้าร้าน & ประกาศ */}
+                  
+                  {/* กล่องที่ 1: เปิด-ปิดหน้าร้าน, เวลาทำการ & ประกาศ */}
                   <div className="bg-white border border-neutral-200 rounded-2xl p-6 space-y-4 shadow-sm">
                     <div>
                       <h2 className="font-bold text-base text-neutral-900">
                         สถานะการเปิดให้บริการหน้าร้าน
                       </h2>
                       <p className="text-xs text-neutral-500 mt-0.5">
-                        ควบคุมการรับคิวและข้อความประกาศบนหัวเว็บลูกค้า
+                        ควบคุมการเปิด-ปิดรับคิว เวลาทำการอัตโนมัติ และประกาศหน้าเว็บ
                       </p>
                     </div>
 
@@ -1177,7 +1184,9 @@ export default function AdminPage() {
                       <div>
                         <div className="font-semibold text-sm text-neutral-900">
                           สถานะหน้าร้าน:{' '}
-                          {overview?.settings?.paused_by_paper
+                          {overview?.settings?.paused_by_schedule
+                            ? `ปิดตามเวลาทำการ (${overview.settings.open_time} - ${overview.settings.close_time} น.)`
+                            : overview?.settings?.paused_by_paper
                             ? 'พักอัตโนมัติ (กระดาษใกล้หมด)'
                             : formCfg.service_open
                             ? 'เปิดรับคิวปกติ'
@@ -1212,6 +1221,131 @@ export default function AdminPage() {
                         )}
                         {formCfg.service_open ? 'กดพักรับคิว' : 'กดเปิดรับคิว'}
                       </button>
+                    </div>
+
+                    {/* ส่วนตั้งเวลาเปิด-ปิดอัตโนมัติ (ข้อ 3 - ระบบ 24 ชั่วโมง) */}
+                    <div className="p-4 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-neutral-800">
+                          <input
+                            type="checkbox"
+                            checked={formCfg.auto_schedule_enabled}
+                            onChange={(e) =>
+                              setFormCfg((p) => ({ ...p, auto_schedule_enabled: e.target.checked }))
+                            }
+                            className="accent-[#1f6f43] w-4 h-4"
+                          />
+                          <span>ตั้งเวลาเปิด-ปิดรับคิวอัตโนมัติ (24 ชม.)</span>
+                        </label>
+                        {overview?.settings?.auto_schedule_enabled && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              overview.settings.paused_by_schedule
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-[#eaf5ee] text-[#1f6f43]'
+                            }`}
+                          >
+                            {overview.settings.paused_by_schedule ? 'นอกเวลาทำการ' : 'อยู่ในเวลาทำการ'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 items-end">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
+                            เวลาเปิดรับคิว
+                          </label>
+                          <div className="flex items-center h-9 px-2 rounded-lg border border-neutral-300 bg-white focus-within:border-[#1f6f43]">
+                            <select
+                              value={(formCfg.open_time || '08:00').split(':')[0] || '08'}
+                              onChange={(e) => {
+                                const mm = (formCfg.open_time || '08:00').split(':')[1] || '00'
+                                setFormCfg((p) => ({ ...p, open_time: `${e.target.value}:${mm}` }))
+                              }}
+                              className="flex-1 bg-transparent text-xs font-semibold text-neutral-800 tabular-nums text-center focus:outline-none cursor-pointer"
+                            >
+                              {Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((hh) => (
+                                <option key={hh} value={hh}>
+                                  {hh}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-xs font-bold text-neutral-400 px-0.5">:</span>
+                            <select
+                              value={(formCfg.open_time || '08:00').split(':')[1] || '00'}
+                              onChange={(e) => {
+                                const hh = (formCfg.open_time || '08:00').split(':')[0] || '08'
+                                setFormCfg((p) => ({ ...p, open_time: `${hh}:${e.target.value}` }))
+                              }}
+                              className="flex-1 bg-transparent text-xs font-semibold text-neutral-800 tabular-nums text-center focus:outline-none cursor-pointer"
+                            >
+                              {Array.from({ length: 60 }, (_, m) => String(m).padStart(2, '0')).map((mm) => (
+                                <option key={mm} value={mm}>
+                                  {mm}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-[11px] text-neutral-400 pl-1">น.</span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-neutral-600 mb-1">
+                            เวลาปิดรับคิว
+                          </label>
+                          <div className="flex items-center h-9 px-2 rounded-lg border border-neutral-300 bg-white focus-within:border-[#1f6f43]">
+                            <select
+                              value={(formCfg.close_time || '20:00').split(':')[0] || '20'}
+                              onChange={(e) => {
+                                const mm = (formCfg.close_time || '20:00').split(':')[1] || '00'
+                                setFormCfg((p) => ({ ...p, close_time: `${e.target.value}:${mm}` }))
+                              }}
+                              className="flex-1 bg-transparent text-xs font-semibold text-neutral-800 tabular-nums text-center focus:outline-none cursor-pointer"
+                            >
+                              {Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((hh) => (
+                                <option key={hh} value={hh}>
+                                  {hh}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-xs font-bold text-neutral-400 px-0.5">:</span>
+                            <select
+                              value={(formCfg.close_time || '20:00').split(':')[1] || '00'}
+                              onChange={(e) => {
+                                const hh = (formCfg.close_time || '20:00').split(':')[0] || '20'
+                                setFormCfg((p) => ({ ...p, close_time: `${hh}:${e.target.value}` }))
+                              }}
+                              className="flex-1 bg-transparent text-xs font-semibold text-neutral-800 tabular-nums text-center focus:outline-none cursor-pointer"
+                            >
+                              {Array.from({ length: 60 }, (_, m) => String(m).padStart(2, '0')).map((mm) => (
+                                <option key={mm} value={mm}>
+                                  {mm}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-[11px] text-neutral-400 pl-1">น.</span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() =>
+                            adminAction(
+                              '/api/admin/settings',
+                              {
+                                auto_schedule_enabled: formCfg.auto_schedule_enabled,
+                                open_time: formCfg.open_time || '08:00',
+                                close_time: formCfg.close_time || '20:00',
+                              },
+                              'บันทึกเวลาทำการอัตโนมัติแล้ว'
+                            )
+                          }
+                          className="col-span-2 sm:col-span-1 h-9 px-3 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold transition-colors"
+                        >
+                          บันทึกเวลาทำการ
+                        </button>
+                      </div>
                     </div>
 
                     <div>

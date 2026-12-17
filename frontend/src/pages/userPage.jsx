@@ -857,14 +857,22 @@ export default function UserPage() {
 
             {!serviceOpen ? (
               <div className="border border-neutral-200 rounded-2xl bg-neutral-50 p-10 text-center">
-                <PauseCircle className="w-11 h-11 text-neutral-400 mx-auto mb-2.5" />
+                {publicCfg?.paused_by_schedule ? (
+                  <Clock className="w-11 h-11 text-neutral-400 mx-auto mb-2.5" />
+                ) : (
+                  <PauseCircle className="w-11 h-11 text-neutral-400 mx-auto mb-2.5" />
+                )}
                 <p className="font-semibold text-neutral-800">
-                  {publicCfg?.paused_by_paper
+                  {publicCfg?.paused_by_schedule
+                    ? 'ขณะนี้อยู่นอกเวลาให้บริการอัตโนมัติ'
+                    : publicCfg?.paused_by_paper
                     ? 'ขณะนี้กระดาษในถาดใกล้หมด พักรับคิวชั่วคราว'
                     : 'ขณะนี้พักรับคิวพิมพ์ชั่วคราว'}
                 </p>
                 <p className="text-xs text-neutral-500 mt-1">
-                  {publicCfg?.announcement || 'กรุณาติดต่อผู้ดูแลระบบ หรือรอสักครู่แล้วทำรายการใหม่อีกครั้ง'}
+                  {publicCfg?.paused_by_schedule
+                    ? `เปิดรับคิวทุกวัน เวลา ${publicCfg.open_time} - ${publicCfg.close_time} น.`
+                    : publicCfg?.announcement || 'กรุณาติดต่อผู้ดูแลระบบ หรือรอสักครู่แล้วทำรายการใหม่อีกครั้ง'}
                 </p>
                 {(publicCfg?.contact_phone || publicCfg?.contact_line) && (
                   <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 text-xs">
@@ -885,6 +893,7 @@ export default function UserPage() {
                 )}
               </div>
             ) : (
+
               <>
                 <div
                   onClick={() => openCategoryPicker('all', mainFileInputRef)}
@@ -1694,14 +1703,25 @@ export default function UserPage() {
         )}
       </div>
 
-      {(publicCfg?.contact_phone || publicCfg?.contact_line || publicCfg?.paper_remaining !== undefined) && (
+      {(publicCfg?.contact_phone ||
+        publicCfg?.contact_line ||
+        publicCfg?.paper_remaining !== undefined ||
+        publicCfg?.auto_schedule_enabled) && (
         <footer className="max-w-5xl mx-auto px-4 sm:px-6 pb-8">
           <div className="pt-4 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
-            <div>
+            <div className="flex flex-wrap items-center gap-3">
               {publicCfg?.paper_remaining !== undefined && (
                 <span>
                   กระดาษ A4 พร้อมพิมพ์:{' '}
                   <strong className="text-neutral-800 tabular-nums">{publicCfg.paper_remaining} แผ่น</strong>
+                </span>
+              )}
+              {publicCfg?.auto_schedule_enabled && (
+                <span>
+                  เวลาทำการ:{' '}
+                  <strong className="text-neutral-800 tabular-nums">
+                    {publicCfg.open_time} - {publicCfg.close_time} น.
+                  </strong>
                 </span>
               )}
             </div>

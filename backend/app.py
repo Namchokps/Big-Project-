@@ -1139,6 +1139,17 @@ def ignore_devtools():
     return Response(content="{}", media_type="application/json")
 
 
+def _parse_hm(val: str, default_min: int) -> int:
+    try:
+        parts = str(val).strip().split(":")
+        h, m = int(parts[0]), int(parts[1])
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return h * 60 + m
+    except Exception:
+        pass
+    return default_min
+
+
 def get_paper_and_contact() -> dict:
     capacity = max(1, _safe_int(get_setting("paper_capacity", "500"), 500))
     remaining = max(0, _safe_int(get_setting("paper_remaining", str(capacity)), capacity))
@@ -1146,6 +1157,25 @@ def get_paper_and_contact() -> dict:
     auto_pause = get_setting("auto_pause_low_paper", "1") == "1"
     is_low = remaining <= threshold
     paused_by_paper = auto_pause and is_low
+
+    auto_sched = get_setting("auto_schedule_enabled", "0") == "1"
+    open_time = get_setting("open_time", "08:00") or "08:00"
+    close_time = get_setting("close_time", "20:00") or "20:00"
+
+    now_th = datetime.now(timezone(timedelta(hours=7)))
+    now_min = now_th.hour * 60 + now_th.minute
+    open_min = _parse_hm(open_time, 8 * 60)
+    close_min = _parse_hm(close_time, 20 * 60)
+
+    if open_min < close_min:
+        within_hours = open_min <= now_min < close_min
+    elif open_min > close_min:
+        within_hours = now_min >= open_min or now_min < close_min
+    else:
+        within_hours = True
+
+    paused_by_schedule = auto_sched and (not within_hours)
+
     return {
         "paper_capacity": capacity,
         "paper_remaining": remaining,
@@ -1153,6 +1183,11 @@ def get_paper_and_contact() -> dict:
         "auto_pause_low_paper": auto_pause,
         "paper_is_low": is_low,
         "paused_by_paper": paused_by_paper,
+        "auto_schedule_enabled": auto_sched,
+        "open_time": open_time,
+        "close_time": close_time,
+        "within_operating_hours": within_hours,
+        "paused_by_schedule": paused_by_schedule,
         "contact_phone": get_setting("contact_phone", ""),
         "contact_line": get_setting("contact_line", ""),
     }
@@ -1178,7 +1213,7 @@ def public_config():
         or "นายนำโชค พันธุ์วิชัย"
     )
     maint = get_setting("maintenance_mode", "0") == "1"
-    service_open = (not maint) and (not pc["paused_by_paper"])
+    service_open = (not maint) and (not pc["paused_by_paper"]) and (not pc["paused_by_schedule"])
 
     return {
         "shop_name": shop_name,
@@ -1218,6 +1253,8 @@ def public_lookup_order(order_id: str):
 @app.post("/api/documents")
 def upload_doc(background: BackgroundTasks, file: UploadFile = File(...)):
     pc = get_paper_and_contact()
+    if pc["paused_by_schedule"]:
+        raise HTTPException(503, f"ขณะนี้อยู่นอกเวลาทำการ เปิดรับคิวเวลา {pc['open_time']} - {pc['close_time']} น.")
     if get_setting("maintenance_mode", "0") == "1" or pc["paused_by_paper"]:
         raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว กรุณาติดต่อผู้ดูแลระบบ")
     try:
@@ -1229,7 +1266,6 @@ def upload_doc(background: BackgroundTasks, file: UploadFile = File(...)):
         raise HTTPException(500, f"อัปโหลดเข้าเซิร์ฟเวอร์ไม่สำเร็จ: {e}")
     background.add_task(process_document, doc_id)
     return {"document_id": doc_id, "access_token": token}
-
 
 @app.get("/api/documents/{doc_id}")
 def get_doc(doc_id: str, token: str = Depends(get_token)):
@@ -1362,6 +1398,8 @@ def get_order_view(order_id: str, include_qr: bool = True) -> dict:
 @app.post("/api/orders")
 def create_order(body: OrderIn, token: str = Depends(get_token)):
     pc = get_paper_and_contact()
+    if pc["paused_by_schedule"]:
+        raise HTTPException(503, f"ขณะนี้อยู่นอกเวลาทำการ เปิดรับคิวเวลา {pc['open_time']} - {pc['close_time']} น.")
     if get_setting("maintenance_mode", "0") == "1" or pc["paused_by_paper"]:
         raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว หรือกระดาษในถาดใกล้หมด")
     doc = query_one("SELECT * FROM documents WHERE id=%s AND status='ready'", (body.document_id,))
@@ -2001,6 +2039,12 @@ def admin_update_settings(body: dict, _: bool = Depends(verify_admin)):
             set_setting(conn, "paper_low_threshold", str(max(0, _safe_int(body["paper_low_threshold"], 20))))
         if "auto_pause_low_paper" in body:
             set_setting(conn, "auto_pause_low_paper", "1" if body["auto_pause_low_paper"] else "0")
+        if "auto_schedule_enabled" in body:
+            set_setting(conn, "auto_schedule_enabled", "1" if body["auto_schedule_enabled"] else "0")
+        if "open_time" in body:
+            set_setting(conn, "open_time", str(body["open_time"]).strip() or "08:00")
+        if "close_time" in body:
+            set_setting(conn, "close_time", str(body["close_time"]).strip() or "20:00")
         if "contact_phone" in body:
             set_setting(conn, "contact_phone", str(body["contact_phone"]).strip())
         if "contact_line" in body:
