@@ -1564,7 +1564,7 @@ export default function AdminPage() {
                         ป้าย QR Code ทางเข้าเว็บไซต์หน้าร้าน
                       </h2>
                       <p className="text-xs text-neutral-500 mt-0.5 mb-4">
-                        สำหรับพิมพ์ติดไว้ที่ตู้ Kiosk เพื่อให้ลูกค้าสแกนส่งไฟล์จากมือถือ
+                        สำหรับพิมพ์ติดไว้ที่ตู้เพื่อให้ลูกค้าสแกนส่งไฟล์จากมือถือ
                       </p>
                       <div className="flex gap-2 mb-4">
                         <input

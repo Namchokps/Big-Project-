@@ -881,12 +881,12 @@ export default function UserPage() {
                         href={`tel:${publicCfg.contact_phone.replace(/[^0-9+]/g, '')}`}
                         className="px-3.5 py-1.5 rounded-xl bg-[#1e6541] text-white font-semibold hover:bg-[#164f32]"
                       >
-                        โทรแจ้งแอดมิน: {publicCfg.contact_phone}
+                        โทรแจ้งแอดมิน : {publicCfg.contact_phone}
                       </a>
                     )}
                     {publicCfg.contact_line && (
                       <span className="px-3.5 py-1.5 rounded-xl bg-white border border-neutral-300 text-neutral-800 font-semibold">
-                        Line: {publicCfg.contact_line}
+                        Line : {publicCfg.contact_line}
                       </span>
                     )}
                   </div>
@@ -1737,7 +1737,7 @@ export default function UserPage() {
                   </a>
                 )}
                 {publicCfg.contact_line && (
-                  <span className="font-semibold text-neutral-800">Line: {publicCfg.contact_line}</span>
+                  <span className="font-semibold text-neutral-800">Line : {publicCfg.contact_line}</span>
                 )}
               </div>
             )}
