@@ -326,7 +326,7 @@ export default function AdminPage() {
         method: 'POST',
         headers: {
           'X-Admin-Pin': pin,
-          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(body ? { 'Content-Type': 'text/plain' } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
       })

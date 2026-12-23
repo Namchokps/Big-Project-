@@ -31,7 +31,7 @@ import {
 import { PagePreviewModal, QueueDrawerModal } from '../components/KioskModals'
 
 const ALL_ACCEPTED_FILES =
-  '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg'
+  '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.heic,.heif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png,image/heic,image/heif'
 
 const PICKER_PRESETS = {
   all: {
@@ -47,7 +47,10 @@ const PICKER_PRESETS = {
           'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
           'application/vnd.ms-excel': ['.xls'],
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
-          'image/jpeg': ['.jpg', '.jpeg'],
+          'image/jpeg': ['.jpg', '.jpeg', '.png', '.heic', '.heif'],
+          'image/png': ['.png'],
+          'image/heic': ['.heic', '.heif'],
+          'image/heif': ['.heif', '.heic'],
         },
       },
     ],
@@ -83,9 +86,12 @@ const PICKER_PRESETS = {
     startIn: 'downloads',
     types: [
       {
-        description: 'รูปภาพ JPG, JPEG (.jpg, .jpeg)',
+        description: 'รูปภาพ JPG, PNG, HEIC (.jpg, .jpeg, .png, .heic)',
         accept: {
-          'image/jpeg': ['.jpg', '.jpeg'],
+          'image/jpeg': ['.jpg', '.jpeg', '.png', '.heic', '.heif'],
+          'image/png': ['.png'],
+          'image/heic': ['.heic', '.heif'],
+          'image/heif': ['.heif', '.heic'],
         },
       },
     ],
@@ -258,8 +264,8 @@ export default function UserPage() {
     setIsRefreshingStatus(true)
     try {
       const url = token
-        ? `/api/orders/${order.id}?t=${encodeURIComponent(token)}`
-        : `/api/orders/${order.id}`
+        ? `/api/orders/${order?.id}?t=${encodeURIComponent(token)}`
+        : `/api/orders/${order?.id}`
       const [res] = await Promise.all([fetch(url), fetchPublicConfig()])
       if (res.ok) {
         const data = await res.json()
@@ -284,7 +290,7 @@ export default function UserPage() {
       return
     }
 
-    const allowedExts = ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.jpg', '.jpeg']
+    const allowedExts = ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png', '.heic', '.heif']
     const lowerName = (file.name || '').toLowerCase()
     const isValidExt = allowedExts.some((ext) => lowerName.endsWith(ext))
     if (!isValidExt) {
@@ -294,10 +300,31 @@ export default function UserPage() {
 
     setIsUploading(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-
-      const res = await fetch('/api/documents', { method: 'POST', body: formData })
+      const chunkSize = 400 * 1024
+      const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize))
+      const uploadId = 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10)
+      let res
+      for (let idx = 0; idx < totalChunks; idx++) {
+        const slice = file.slice(idx * chunkSize, (idx + 1) * chunkSize)
+        const buf = await slice.arrayBuffer()
+        const bytes = new Uint8Array(buf)
+        let bin = ''
+        for (let i = 0; i < bytes.length; i += 8192) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 8192))
+        }
+        res = await fetch('/api/documents/chunk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({
+            upload_id: uploadId,
+            index: idx,
+            total: totalChunks,
+            filename_b64: btoa(unescape(encodeURIComponent(file.name))),
+            data: btoa(bin),
+          }),
+        })
+        if (!res.ok) break
+      }
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(parseApiError(data, 'อัปโหลดไฟล์ไม่สำเร็จ'))
 
@@ -433,9 +460,9 @@ export default function UserPage() {
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
+        headers: { 'Content-Type': 'text/plain', 'X-Access-Token': token },
         body: JSON.stringify({
-          document_id: doc.id,
+          document_id: doc?.id,
           selected_pages: [...selectedPages].sort((a, b) => a - b),
           copies: safeCopies,
           color_mode: safeColorMode,
@@ -466,7 +493,7 @@ export default function UserPage() {
   useEffect(() => {
     if (step !== 3 || !order?.id) return
 
-    const storageKey = `printkiosk_pay_exp_${order.id}`
+    const storageKey = `printkiosk_pay_exp_${order?.id}`
     const backendExpMs = order?.payment?.expires_at
       ? new Date(order.payment.expires_at).getTime()
       : NaN
@@ -511,8 +538,8 @@ export default function UserPage() {
     const id = setInterval(async () => {
       try {
         const url = token
-          ? `/api/orders/${order.id}?t=${encodeURIComponent(token)}`
-          : `/api/orders/${order.id}`
+          ? `/api/orders/${order?.id}?t=${encodeURIComponent(token)}`
+          : `/api/orders/${order?.id}`
         const res = await fetch(url)
         if (res.ok) {
           const data = await res.json()
@@ -533,7 +560,7 @@ export default function UserPage() {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await fetch(`/api/orders/${order.id}/slip`, {
+      const res = await fetch(`/api/orders/${order?.id}/slip`, {
         method: 'POST',
         headers: { 'X-Access-Token': token },
         body: fd,
@@ -565,8 +592,8 @@ export default function UserPage() {
       shopName: order.shop_name || publicCfg?.shop_name || 'ระบบบริการพิมพ์เอกสาร',
       amountText: `฿${formatBaht(order.amount_satang)} บาท`,
       subLine1: `ชื่อบัญชี: ${ppAccountName} (${ppNumber})`,
-      subLine2: `รหัสออเดอร์: ${order.id} (${order.page_plan.length} หน้า × ${order.copies} ชุด)`,
-      filename: `QR_${order.id}.png`,
+      subLine2: `รหัสออเดอร์: ${order?.id} (${order.page_plan.length} หน้า × ${order.copies} ชุด)`,
+      filename: `QR_${order?.id}.png`,
     })
     showToast('บันทึกรูปภาพ QR Code ลงเครื่องแล้ว')
   }
@@ -575,7 +602,7 @@ export default function UserPage() {
   async function handleBackToEditDocument() {
     if (order && token) {
       try {
-        await fetch(`/api/orders/${order.id}/cancel`, {
+        await fetch(`/api/orders/${order?.id}/cancel`, {
           method: 'POST',
           headers: { 'X-Access-Token': token },
         })
@@ -646,8 +673,8 @@ export default function UserPage() {
     if (!order?.id || !Array.isArray(queueInfo?.items)) return null
     const idx = queueInfo.items.findIndex(
       (item) =>
-        item.id === order.id ||
-        item.order_id === order.id ||
+        item.id === order?.id ||
+        item.order_id === order?.id ||
         (order.short_id && item.short_id === order.short_id)
     )
     return idx >= 0 ? idx + 1 : null
@@ -675,9 +702,9 @@ export default function UserPage() {
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 sm:py-8">
         {/* ==================== HEADER ==================== */}
-        <header className="bg-white border border-neutral-200/80 shadow-sm rounded-2xl px-4 sm:px-6 py-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+        <header className="bg-white border border-neutral-200/80 shadow-sm rounded-2xl px-3.5 sm:px-6 py-3.5 sm:py-4 mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
               className={`relative w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${
@@ -695,7 +722,7 @@ export default function UserPage() {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-neutral-900">
+                <h1 className="text-base sm:text-xl font-bold tracking-tight text-neutral-900">
                   {publicCfg?.shop_name || 'ระบบบริการพิมพ์เอกสารอัตโนมัติ'}
                 </h1>
                 <span
@@ -720,7 +747,7 @@ export default function UserPage() {
           <button
             type="button"
             onClick={() => setQueueDrawerOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-xs sm:text-sm font-medium text-neutral-800 transition-colors"
+            className="w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-2 px-3.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-xs sm:text-sm font-medium text-neutral-800 transition-colors"
           >
             <ListOrdered className="w-4 h-4 text-[#1e6541]" />
             <span>คิวตอนนี้</span>
@@ -762,12 +789,12 @@ export default function UserPage() {
         )}
 
         {/* ==================== STEPPER ==================== */}
-        <nav className="grid grid-cols-4 gap-2 mb-7 bg-white p-2 rounded-2xl border border-neutral-200/80 shadow-sm">
+        <nav className="grid grid-cols-4 gap-1 sm:gap-2 mb-4 sm:mb-7 bg-white p-1.5 sm:p-2 rounded-2xl border border-neutral-200/80 shadow-sm">
           {[
-            { n: 1, label: '1. อัปโหลดไฟล์', icon: FileUp },
-            { n: 2, label: '2. เลือกหน้าและราคา', icon: Layers },
-            { n: 3, label: '3. สแกนชำระเงิน', icon: QrCode },
-            { n: 4, label: '4. รับเอกสาร', icon: Printer },
+            { n: 1, label: '1. อัปโหลดไฟล์', short: 'อัปโหลด', icon: FileUp },
+            { n: 2, label: '2. เลือกหน้าและราคา', short: 'เลือกหน้า', icon: Layers },
+            { n: 3, label: '3. สแกนชำระเงิน', short: 'ชำระเงิน', icon: QrCode },
+            { n: 4, label: '4. รับเอกสาร', short: 'พิมพ์งาน', icon: Printer },
           ].map((s) => {
             const Icon = s.icon
             const active = step === s.n
@@ -775,7 +802,7 @@ export default function UserPage() {
             return (
               <div
                 key={s.n}
-                className={`flex items-center justify-center sm:justify-start gap-2.5 px-3.5 py-3 rounded-xl text-xs sm:text-sm transition-all ${
+                className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2.5 px-1.5 sm:px-3.5 py-2 sm:py-3 rounded-xl text-xs sm:text-sm transition-all ${
                   active
                     ? 'bg-[#1e6541] text-white font-semibold shadow-sm'
                     : done
@@ -794,7 +821,8 @@ export default function UserPage() {
                 >
                   {done ? <Check className="w-4 h-4 stroke-[2.5]" /> : <Icon className="w-4 h-4" />}
                 </span>
-                <span className="truncate">{s.label}</span>
+                <span className="sm:hidden text-[10px] leading-tight text-center truncate w-full">{s.short}</span>
+                <span className="hidden sm:inline truncate">{s.label}</span>
               </div>
             )
           })}
@@ -846,7 +874,7 @@ export default function UserPage() {
             <input
               ref={imageFileInputRef}
               type="file"
-              accept=".jpg,.jpeg"
+              accept=".jpg,.jpeg,.png,.heic,.heif,image/jpeg,image/png,image/heic,image/heif"
               disabled={isUploading}
               onChange={(e) => {
                 const f = e.target.files?.[0]
@@ -924,7 +952,7 @@ export default function UserPage() {
                       : 'คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่'}
                   </p>
                   <p className="text-xs sm:text-sm text-neutral-500 mt-1.5">
-                    รองรับ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/JPEG (สูงสุด 20 MB)
+                    รองรับ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/PNG/HEIC (สูงสุด 20 MB)
                   </p>
 
                   <div className="mt-5">
@@ -1007,11 +1035,11 @@ export default function UserPage() {
 
         {/* ==================== STEP 2: SELECT PAGES & QUOTE ==================== */}
         {step === 2 && doc && (
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-8 bg-white border border-neutral-200/90 rounded-2xl p-5 shadow-sm">
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+            <div className="lg:col-span-8 bg-white border border-neutral-200/90 rounded-2xl p-3.5 sm:p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-neutral-200">
                 <div className="min-w-0">
-                  <h2 className="font-bold text-base text-neutral-900 truncate max-w-md">{doc.original_name}</h2>
+                  <h2 className="font-bold text-sm sm:text-base text-neutral-900 truncate max-w-[200px] sm:max-w-md">{doc.original_name}</h2>
                   <p className="text-xs text-neutral-500 mt-0.5">
                     ทั้งหมด {doc.page_count} หน้า ({formatBytes(doc.size_bytes)}) · เลือกพิมพ์{' '}
                     <strong className="text-[#1e6541]">{selectedPages.length} หน้า</strong>
@@ -1087,12 +1115,12 @@ export default function UserPage() {
                 </button>
               </form>
 
-              <div className="minimal-scroll grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 max-h-[540px] overflow-y-auto pr-1">
+              <div className="minimal-scroll grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3.5 max-h-[380px] sm:max-h-[540px] overflow-y-auto pr-1">
                 {filteredPages.map((p) => {
                   const isSelected = selectedPages.includes(p.page_no)
                   const effectiveColor = colorMode === 'auto' && p.detected_type === 'color'
                   const pageSatang = effectiveColor ? pricing.price_color_satang : pricing.price_mono_satang
-                  const imgUrl = `/api/documents/${doc.id}/pages/${p.page_no}/preview?t=${encodeURIComponent(token)}`
+                  const imgUrl = `/api/documents/${doc?.id}/pages/${p.page_no}/preview?t=${encodeURIComponent(token)}`
                   return (
                     <div
                       key={p.page_no}
@@ -1156,7 +1184,7 @@ export default function UserPage() {
               </div>
             </div>
 
-            <aside className="lg:col-span-4 lg:sticky lg:top-6 bg-white border border-neutral-200/90 rounded-2xl p-5 shadow-sm">
+            <aside className="lg:col-span-4 lg:sticky lg:top-6 bg-white border border-neutral-200/90 rounded-2xl p-4 sm:p-5 shadow-sm">
               <h2 className="text-base font-bold text-neutral-900 mb-4">ตั้งค่าการพิมพ์</h2>
 
               <div className="mb-4">
@@ -1352,7 +1380,7 @@ export default function UserPage() {
         {step === 3 && order && (
           <section className="max-w-md mx-auto bg-white border border-neutral-200/90 rounded-2xl p-6 sm:p-7 shadow-sm">
             <div className="flex items-center justify-between gap-2 mb-4">
-              <span className="text-xs font-medium text-neutral-500 font-mono">{order.id}</span>
+              <span className="text-xs font-medium text-neutral-500 font-mono">{order?.id}</span>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full tabular-nums">
                 <Clock className="w-3.5 h-3.5" />
                 {countdownText}
@@ -1417,7 +1445,7 @@ export default function UserPage() {
                 <input
                   ref={slipInputRef}
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic"
                   disabled={remainSec <= 0 || isUploadingSlip}
                   onChange={(e) => {
                     const f = e.target.files?.[0]
@@ -1455,7 +1483,7 @@ export default function UserPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-neutral-100 text-xs">
                   <span className="text-neutral-500">รหัสออเดอร์:</span>
-                  <strong className="font-mono text-neutral-900">{order.short_id || order.id}</strong>
+                  <strong className="font-mono text-neutral-900">{order.short_id || order?.id}</strong>
                 </div>
                 {(order.document_name || doc?.original_name) && (
                   <span className="text-xs text-neutral-500 truncate max-w-[200px] sm:max-w-[260px]">

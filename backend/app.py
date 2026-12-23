@@ -1,3 +1,9 @@
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -92,7 +98,13 @@ class Settings(BaseSettings):
 settings = Settings()
 
 OFFICE_EXTS = {".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx"}
-IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
+import gc
+import threading
+CONVERT_LOCK = threading.Lock()
+TMP_UPLOAD_DIR = Path("/workspace/tmp_uploads")
+TMP_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif"}
 ALLOWED_UPLOAD_EXTS = {".pdf"} | OFFICE_EXTS | IMAGE_EXTS
 
 
@@ -666,34 +678,89 @@ def classify_pixels(
     return "mono", color_ratio
 
 
+def _convert_file_to_pdf_on_disk(in_path: Path, out_pdf: Path, ext: str) -> Path:
+    """แปลงไฟล์บน SSD โดยไม่ถือหลายสำเนาไว้ใน RAM"""
+    if ext == ".pdf":
+        with open(in_path, "rb") as f:
+            head = f.read(1024)
+        if b"%PDF-" not in head:
+            raise DocumentError("not_pdf", "ไฟล์ .pdf นี้ไม่สมบูรณ์หรือไม่ใช่ไฟล์ PDF ที่ถูกต้อง")
+        return in_path
+
+    if ext in IMAGE_EXTS:
+        with CONVERT_LOCK:
+            try:
+                with Image.open(in_path) as raw_img:
+                    rgb_img = raw_img.convert("RGB")
+                    try:
+                        rgb_img.save(out_pdf, format="PDF", resolution=150.0)
+                    finally:
+                        rgb_img.close()
+                gc.collect()
+                return out_pdf
+            except Exception:
+                raise DocumentError("bad_image", "ไม่สามารถอ่านไฟล์รูปภาพนี้ได้ กรุณาเลือกไฟล์รูปภาพใหม่")
+
+    if ext in OFFICE_EXTS:
+        with CONVERT_LOCK:
+            soffice_bin = _find_soffice_binary()
+            if soffice_bin:
+                try:
+                    subprocess.run(
+                        [soffice_bin, "--headless", "--convert-to", "pdf", "--outdir", str(out_pdf.parent), str(in_path)],
+                        check=True,
+                        timeout=90,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    if out_pdf.exists():
+                        gc.collect()
+                        return out_pdf
+                except Exception as e:
+                    log.warning("LibreOffice convert failed: %s", e)
+            if os.name == "nt" and _convert_office_via_windows_com(in_path, out_pdf):
+                return out_pdf
+            raise DocumentError(
+                "office_converter_missing",
+                "เครื่องเซิร์ฟเวอร์ต้องติดตั้ง Microsoft Office หรือ LibreOffice เพื่อแปลงไฟล์ Word/PowerPoint/Excel",
+            )
+
+    raise DocumentError(
+        "unsupported_ext",
+        "รองรับเฉพาะไฟล์ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/PNG/HEIC เท่านั้น",
+    )
+
+
 def save_upload(fileobj: BinaryIO, original_name: str | None) -> tuple[str, str]:
     filename = Path(original_name or "document.pdf").name[:200]
     ext = Path(filename).suffix.lower()
     if ext not in ALLOWED_UPLOAD_EXTS:
         raise DocumentError(
             "unsupported_ext",
-            "รองรับเฉพาะไฟล์ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/JPEG เท่านั้น",
+            "รองรับเฉพาะไฟล์ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/PNG/HEIC เท่านั้น",
         )
-
     doc_id, token = new_id("doc"), new_token()
     limit = settings.max_upload_mb * 1024 * 1024
-    chunks: list[bytes] = []
-    size = 0
+    TMP_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=str(TMP_UPLOAD_DIR)) as tmpdir:
+        in_path = Path(tmpdir) / f"input{ext}"
+        out_pdf = Path(tmpdir) / "input.pdf"
+        size = 0
+        with open(in_path, "wb") as out_f:
+            while chunk := fileobj.read(512 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    raise DocumentError("too_large", f"ไฟล์ใหญ่เกิน {settings.max_upload_mb} MB")
+                out_f.write(chunk)
+        if size == 0:
+            raise DocumentError("empty", "ไฟล์ว่างเปล่า กรุณาเลือกไฟล์อื่น")
 
-    while chunk := fileobj.read(1024 * 1024):
-        size += len(chunk)
-        if size > limit:
-            raise DocumentError("too_large", f"ไฟล์ใหญ่เกิน {settings.max_upload_mb} MB")
-        chunks.append(chunk)
-
-    if size == 0:
-        raise DocumentError("empty", "ไฟล์ว่างเปล่า กรุณาเลือกไฟล์อื่น")
-
-    raw_bytes = b"".join(chunks)
-    pdf_bytes = convert_uploaded_to_pdf_bytes(raw_bytes, filename)
-
-    pdf_key = f"docs/{doc_id}/original.pdf"
-    s3_put_bytes(pdf_key, pdf_bytes, "application/pdf")
+        final_pdf = _convert_file_to_pdf_on_disk(in_path, out_pdf, ext)
+        pdf_key = f"docs/{doc_id}/original.pdf"
+        pdf_bytes = final_pdf.read_bytes()
+        s3_put_bytes(pdf_key, pdf_bytes, "application/pdf")
+        del pdf_bytes
+        gc.collect()
 
     with tx() as conn:
         conn.execute(
@@ -1263,6 +1330,79 @@ def upload_doc(background: BackgroundTasks, file: UploadFile = File(...)):
         raise HTTPException(400, e.message)
     except Exception as e:
         log.exception("Upload failed")
+        raise HTTPException(500, f"อัปโหลดเข้าเซิร์ฟเวอร์ไม่สำเร็จ: {e}")
+    background.add_task(process_document, doc_id)
+    return {"document_id": doc_id, "access_token": token}
+
+@app.post("/api/documents/chunk")
+def upload_doc_chunk(background: BackgroundTasks, payload: dict):
+    import base64, shutil, re
+    pc = get_paper_and_contact()
+    if pc["paused_by_schedule"]:
+        raise HTTPException(503, f"ขณะนี้อยู่นอกเวลาทำการ เปิดรับคิวเวลา {pc['open_time']} - {pc['close_time']} น.")
+    if get_setting("maintenance_mode", "0") == "1" or pc["paused_by_paper"]:
+        raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว กรุณาติดต่อผู้ดูแลระบบ")
+
+    upload_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(payload.get("upload_id") or ""))
+    if not upload_id:
+        raise HTTPException(400, "upload_id ไม่ถูกต้อง")
+
+    idx = int(payload.get("index", 0))
+    total = int(payload.get("total", 1))
+    filename = base64.b64decode(payload["filename_b64"]).decode("utf-8", errors="replace") if payload.get("filename_b64") else (payload.get("filename") or "document.pdf")
+    b64_data = payload.get("data") or ""
+
+    chunk_dir = Path("/workspace/tmp_uploads/chunks") / upload_id
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    part_path = chunk_dir / f"{idx:05d}.part"
+    part_path.write_bytes(base64.b64decode(b64_data))
+
+    if idx < total - 1:
+        return {"status": "part", "index": idx}
+
+    full_path = chunk_dir / "full.bin"
+    try:
+        with open(full_path, "wb") as out:
+            for i in range(total):
+                p_file = chunk_dir / f"{i:05d}.part"
+                if not p_file.exists():
+                    raise HTTPException(400, f"ไฟล์ชิ้นส่วนที่ {i} สูญหาย กรุณาอัปโหลดใหม่")
+                with open(p_file, 'rb') as pf:
+                    shutil.copyfileobj(pf, out, 512 * 1024)
+                p_file.unlink(missing_ok=True)
+        with open(full_path, "rb") as f_in:
+            doc_id, token = save_upload(f_in, filename)
+    except DocumentError as e:
+        raise HTTPException(400, e.message)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception("Upload chunk failed")
+        raise HTTPException(500, f"อัปโหลดเข้าเซิร์ฟเวอร์ไม่สำเร็จ: {e}")
+    finally:
+        shutil.rmtree(chunk_dir, ignore_errors=True)
+
+    background.add_task(process_document, doc_id)
+    return {"status": "done", "document_id": doc_id, "access_token": token}
+
+
+@app.post("/api/documents/b64")
+def upload_doc_b64(background: BackgroundTasks, payload: dict):
+    import base64, io
+    pc = get_paper_and_contact()
+    if pc["paused_by_schedule"]:
+        raise HTTPException(503, f"ขณะนี้อยู่นอกเวลาทำการ เปิดรับคิวเวลา {pc['open_time']} - {pc['close_time']} น.")
+    if get_setting("maintenance_mode", "0") == "1" or pc["paused_by_paper"]:
+        raise HTTPException(503, "ขณะนี้พักรับคิวพิมพ์ชั่วคราว กรุณาติดต่อผู้ดูแลระบบ")
+    filename = payload.get("filename") or "document.docx"
+    b64_data = payload.get("data") or ""
+    try:
+        raw_bytes = base64.b64decode(b64_data)
+        doc_id, token = save_upload(io.BytesIO(raw_bytes), filename)
+    except DocumentError as e:
+        raise HTTPException(400, e.message)
+    except Exception as e:
+        log.exception("Upload b64 failed")
         raise HTTPException(500, f"อัปโหลดเข้าเซิร์ฟเวอร์ไม่สำเร็จ: {e}")
     background.add_task(process_document, doc_id)
     return {"document_id": doc_id, "access_token": token}
