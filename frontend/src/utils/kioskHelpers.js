@@ -5,7 +5,7 @@ export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 export const ACCEPT_OFFICE =
   '.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 export const ACCEPT_PDF = '.pdf,application/pdf'
-export const ACCEPT_IMAGE = '.jpg,.jpeg,image/jpeg'
+export const ACCEPT_IMAGE = '.jpg,.jpeg,.png,.heic,.heif,image/jpeg,image/png,image/heic,image/heif'
 export const ACCEPT_ALL_DOCS = `${ACCEPT_OFFICE},${ACCEPT_PDF},${ACCEPT_IMAGE}`
 
 /* ==================== FORMATTERS ==================== */
