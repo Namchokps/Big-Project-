@@ -951,8 +951,16 @@ export default function UserPage() {
                       ? 'กำลังแปลงไฟล์และประมวลผลหน้าเอกสาร...'
                       : 'คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่'}
                   </p>
-                  <p className="text-xs sm:text-sm text-neutral-500 mt-1.5">
-                    รองรับ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/PNG/HEIC (สูงสุด 20 MB)
+                  <p className="text-xs sm:text-sm text-neutral-500 mt-1.5 leading-relaxed">
+                    รองรับ Word, PowerPoint, Excel,{' '}
+                    <span className="inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs align-middle shadow-sm">
+                      <span className="inline-block animate-bounce text-amber-500">⭐</span>
+                      PDF
+                      <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 text-[10px] font-semibold">
+                        แนะนำ
+                      </span>
+                    </span>{' '}
+                    และรูปภาพ JPG/PNG/HEIC (สูงสุด 20 MB)
                   </p>
 
                   <div className="mt-5">
@@ -960,6 +968,27 @@ export default function UserPage() {
                       <FileText className="w-4 h-4" />
                       {isUploading ? 'กำลังเตรียมหน้าเอกสาร...' : 'เลือกไฟล์เอกสาร'}
                     </span>
+                  </div>
+
+                  {/* กล่องแนะนำการอัปโหลดไฟล์ PDF */}
+                  <div className="mt-4 mx-auto max-w-md flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-left shadow-sm">
+                    <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-500 animate-bounce">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        className="h-4 w-4"
+                      >
+                        <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Zm-2 17a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-.5h-4V19Z" />
+                      </svg>
+                      <span className="absolute -right-0.5 -top-0.5 flex h-2 w-2">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+                        <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400"></span>
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs leading-relaxed text-amber-900">
+                      <strong className="text-amber-950">แนะนำไฟล์ PDF:</strong> เพื่อความแม่นยำของหน้ากระดาษตรงตามต้นฉบับ 100% (ไฟล์ Word อาจมีระยะบรรทัดคลาดเคลื่อนเล็กน้อย)
+                    </p>
                   </div>
                 </div>
 
