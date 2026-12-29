@@ -1,3 +1,4 @@
+import NewYearFireworks from '../components/NewYearFireworks';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -689,6 +690,7 @@ export default function UserPage() {
 
   return (
     <div className="min-h-screen bg-[#f4f7f5] text-neutral-900">
+      <NewYearFireworks />
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-50 bg-[#1e6541] text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-200" />
@@ -834,7 +836,7 @@ export default function UserPage() {
             <div className="mb-6">
               <h2 className="text-xl sm:text-2xl font-bold text-neutral-900">อัปโหลดไฟล์เอกสารเพื่อสั่งพิมพ์</h2>
               <p className="text-xs sm:text-sm text-neutral-500 mt-1.5 leading-relaxed">
-                เลือกอัปโหลดไฟล์ประเภทใดประเภทหนึ่งด้านล่าง ระบบจะสร้างภาพตัวอย่างและพาไปหน้าเลือกหน้า/คำนวณราคาอัตโนมัติทันที
+                เลือกอัปโหลดไฟล์ประเภทใดประเภทหนึ่งด้านล่าง ระบบจะสร้างภาพตัวอย่างและพาไปหน้าเลือกหน้าคำนวณราคาอัตโนมัติทันที
               </p>
             </div>
 
@@ -946,21 +948,13 @@ export default function UserPage() {
                     {isUploading ? <Loader2 className="w-7 h-7 animate-spin" /> : <FileUp className="w-7 h-7" />}
                   </div>
 
-                  <p className="text-base sm:text-lg font-bold text-neutral-900">
+                                  <p className="text-base sm:text-lg font-bold text-neutral-900">
                     {isUploading
                       ? 'กำลังแปลงไฟล์และประมวลผลหน้าเอกสาร...'
                       : 'คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่'}
                   </p>
-                  <p className="text-xs sm:text-sm text-neutral-500 mt-1.5 leading-relaxed">
-                    รองรับ Word, PowerPoint, Excel,{' '}
-                    <span className="inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs align-middle shadow-sm">
-                      <span className="inline-block animate-bounce text-amber-500">⭐</span>
-                      PDF
-                      <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 text-[10px] font-semibold">
-                        แนะนำ
-                      </span>
-                    </span>{' '}
-                    และรูปภาพ JPG/PNG/HEIC (สูงสุด 20 MB)
+                  <p className="text-xs sm:text-sm text-neutral-500 mt-1.5">
+                    รองรับ Word, PowerPoint, Excel, PDF และรูปภาพ JPG/PNG/HEIC (สูงสุด 20 MB)
                   </p>
 
                   <div className="mt-5">
@@ -970,29 +964,19 @@ export default function UserPage() {
                     </span>
                   </div>
 
-                  {/* กล่องแนะนำการอัปโหลดไฟล์ PDF */}
-                  <div className="mt-4 mx-auto max-w-md flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-left shadow-sm">
-                    <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-500 animate-bounce">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        className="h-4 w-4"
-                      >
-                        <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Zm-2 17a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-.5h-4V19Z" />
-                      </svg>
-                      <span className="absolute -right-0.5 -top-0.5 flex h-2 w-2">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400"></span>
-                      </span>
-                    </div>
-                    <p className="text-[11px] sm:text-xs leading-relaxed text-amber-900">
-                      <strong className="text-amber-950">แนะนำไฟล์ PDF:</strong> เพื่อความแม่นยำของหน้ากระดาษตรงตามต้นฉบับ 100% (ไฟล์ Word อาจมีระยะบรรทัดคลาดเคลื่อนเล็กน้อย)
+                  {/* 💡 กล่องคำแนะนำมินิมอล (อยู่ใต้ปุ่มเลือกไฟล์เอกสาร ด้านในกรอบ) */}
+                  <div className="mt-4 mx-auto max-w-lg rounded-xl border border-amber-200/70 bg-amber-50/50 p-3 text-center shadow-sm">
+                    <p className="text-xs sm:text-sm text-amber-900 font-medium">
+                      ✨ <span className="font-bold text-amber-950">แนะนำใช้ไฟล์ PDF :</span> เพื่อความแม่นยำของหน้ากระดาษตรงตามต้นฉบับ 100%
+                    </p>
+                    <p className="text-[11px] sm:text-xs text-red-600 font-medium mt-1">
+                      ( หากใช้ไฟล์ Word / PowerPoint / Excel ระยะบรรทัดหรือการจัดหน้าอาจคลาดเคลื่อน )
                     </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6">
+                  {/* การ์ด 1. อัปโหลดไฟล์ Office */}
                   <button
                     type="button"
                     disabled={isUploading}
@@ -1012,13 +996,19 @@ export default function UserPage() {
                     </div>
                   </button>
 
+                  {/* การ์ด 2. อัปโหลดไฟล์ PDF (ดีไซน์สีเหลืองเด่นชัด มินิมอลสะดุดตา) */}
                   <button
                     type="button"
                     disabled={isUploading}
                     onClick={() => openCategoryPicker('pdf', pdfFileInputRef)}
-                    className="flex items-center gap-3 px-3.5 py-3 rounded-xl border border-neutral-200 bg-[#fbfcfb] hover:border-[#1e6541] hover:bg-[#eaf3ee]/50 text-left transition-all disabled:opacity-50 group"
+                    className="relative flex items-center gap-3 px-3.5 py-3 rounded-xl border-2 border-amber-400 bg-amber-50/20 hover:border-[#1e6541] hover:bg-[#eaf3ee]/50 text-left transition-all disabled:opacity-50 group"
                   >
-                    <div className="w-9 h-9 rounded-lg bg-[#e3f1e9] text-[#1e6541] flex items-center justify-center shrink-0 group-hover:bg-[#1e6541] group-hover:text-white transition-colors">
+                    {/* ป้ายแนะนำสีเหลืองเด่นสะดุดตามุมขวาบน */}
+                    <span className="absolute -top-2.5 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 border border-amber-500 text-amber-950 text-[10px] font-bold shadow-sm animate-pulse">
+                      ⭐ แนะนำ
+                    </span>
+
+                    <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 group-hover:bg-[#1e6541] group-hover:text-white transition-colors">
                       <FileText className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
@@ -1026,7 +1016,7 @@ export default function UserPage() {
                         2. อัปโหลดไฟล์ PDF
                       </div>
                       <div className="text-[11px] text-neutral-500 truncate">
-                        เอกสาร .pdf ทุกขนาดหน้า
+                        หน้าตรงต้นฉบับ 100%
                       </div>
                     </div>
                   </button>
