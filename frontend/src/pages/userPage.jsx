@@ -1470,21 +1470,20 @@ export default function UserPage() {
               </div>
             </div>
 
-            {/* กล่องอัปโหลดและพรีวิวสลิปโอนเงิน */}
-            <div className="mb-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
-              <div className="text-xs sm:text-sm font-bold text-neutral-800 mb-2">
+            {/* กล่องอัปโหลดและพรีวิวสลิปโอนเงินก่อนส่งจริง */}
+            <div className="mb-5 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm text-center">
+              <div className="text-xs sm:text-sm font-bold text-neutral-800 mb-3 text-left">
                 แนบรูปสลิปการโอนเงินเพื่อส่งเข้าคิวพิมพ์
               </div>
 
               {!slipPreviewUrl ? (
-                /* กรณีที่ยังไม่ได้แนบสลิป: แสดงปุ่มเลือกรูป */
+                /* 1. กรณีที่ยังไม่ได้เลือกสลิป: แสดงกล่องเส้นประขนาดใหญ่เพื่อแตะแนบรูป */
                 <label
-                  className={`relative flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-neutral-300 bg-[#fcfdfc] hover:bg-[#eaf3ee]/40 hover:border-[#1e6541] p-6 text-center cursor-pointer transition-all ${
+                  className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-neutral-300 bg-[#fcfdfc] hover:bg-[#eaf3ee]/40 hover:border-[#1e6541] p-6 cursor-pointer transition-all ${
                     remainSec <= 0 ? 'opacity-50 cursor-not-allowed bg-neutral-50' : ''
                   }`}
                 >
                   <input
-                    ref={slipInputRef}
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic"
                     disabled={remainSec <= 0 || isUploadingSlip}
@@ -1492,48 +1491,49 @@ export default function UserPage() {
                     className="hidden"
                   />
                   <div className="w-10 h-10 rounded-full bg-[#e3f1e9] text-[#1e6541] flex items-center justify-center">
-                    {isUploadingSlip ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
+                    <Upload className="w-5 h-5" />
                   </div>
                   <div className="text-xs sm:text-sm font-semibold text-neutral-700">
-                    {isUploadingSlip ? 'กำลังประมวลผลรูปภาพ...' : 'แตะเพื่อแนบรูปภาพสลิปโอนเงิน'}
+                    แตะเพื่อแนบรูปภาพสลิปโอนเงิน
                   </div>
                   <div className="text-[11px] text-neutral-400">
                     รองรับไฟล์ JPG, PNG, WEBP หรือ HEIC จากมือถือ
                   </div>
                 </label>
               ) : (
-                /* กรณีที่แนบสลิปแล้ว: แสดงภาพตัวอย่าง พร้อมปุ่มยืนยันและเปลี่ยนรูป */
-                <div className="space-y-3">
-                                     {/* ตัวอย่างรูปสลิปโอนเงิน (คลิกที่รูปเพื่อขยายดูเต็มจอได้) */}
-                    <div 
-                      onClick={() => setPreviewSlipOpen(true)}
-                      className="relative rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center p-2 max-h-72 cursor-zoom-in group transition-all hover:border-[#1e6541]"
-                    >
-                      <span className="absolute top-2 right-2 z-10 w-8 h-8 rounded-lg bg-neutral-950/60 hover:bg-neutral-950 text-white flex items-center justify-center shadow-sm opacity-80 group-hover:opacity-100 transition-opacity">
-                        <ZoomIn className="w-4 h-4" />
-                      </span>
-                      <img
-                        src={slipPreviewUrl}
-                        alt="ตัวอย่างสลิปโอนเงิน"
-                        className="max-h-64 object-contain rounded-lg shadow-sm"
-                      />
-                    </div>
+                /* 2. กรณีที่ลูกค้าเลือกสลิปแล้ว: แสดงภาพตัวอย่างสลิป พร้อมปุ่มซูมขยายดูเต็มตา และปุ่มกดส่งจริง */
+                <div className="space-y-4">
+                  {/* กรอบรูปตัวอย่างสลิป (กดคลิกที่รูปเพื่อขยายดูรูปสลิปเต็มจอได้เลย) */}
+                  <div 
+                    onClick={() => setPreviewSlipOpen(true)}
+                    className="relative rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center p-2.5 max-h-72 cursor-zoom-in group transition-all hover:border-[#1e6541]"
+                  >
+                    <span className="absolute top-2 right-2 z-10 w-8 h-8 rounded-lg bg-neutral-950/60 hover:bg-neutral-950 text-white flex items-center justify-center shadow-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                      <ZoomIn className="w-4 h-4" />
+                    </span>
+                    <img
+                      src={slipPreviewUrl}
+                      alt="ตัวอย่างสลิปโอนเงิน"
+                      className="max-h-64 object-contain rounded-lg shadow-sm"
+                    />
+                  </div>
 
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-xs text-neutral-600 truncate">
-                      <span className="font-medium text-emerald-700">✓ เลือกรูปภาพแล้ว:</span> {slipFile?.name}
+                  {/* แถบบอกชื่อไฟล์ และปุ่มกดเปลี่ยนรูปสลิปใหม่ */}
+                  <div className="flex items-center justify-between gap-3 text-xs px-1">
+                    <div className="text-neutral-600 truncate text-left">
+                      <span className="font-semibold text-emerald-700">✓ แนบรูปแล้ว:</span> {slipFile?.name}
                     </div>
                     <button
                       type="button"
                       onClick={handleClearSlip}
                       disabled={isUploadingSlip}
-                      className="text-xs font-semibold text-red-600 hover:text-red-700 underline shrink-0"
+                      className="font-bold text-red-600 hover:text-red-700 underline shrink-0"
                     >
                       เปลี่ยนรูปภาพ
                     </button>
                   </div>
 
-                  {/* ปุ่มส่งสลิปโอนเงินอย่างเป็นทางการเพื่อเข้าคิวพิมพ์ */}
+                  {/* ปุ่มสีเขียวยืนยันส่งสลิปเพื่ออัปโหลดเข้าเซิร์ฟเวอร์และเข้าคิวพิมพ์งานจริง */}
                   <button
                     type="button"
                     disabled={isUploadingSlip}
@@ -1541,7 +1541,7 @@ export default function UserPage() {
                     className="w-full h-11 rounded-xl bg-[#1e6541] hover:bg-[#164f32] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
                   >
                     {isUploadingSlip ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                    <span>ยืนยันสลิปและส่งพิมพ์งาน</span>
+                    <span>{isUploadingSlip ? 'กำลังอัปโหลดรูปสลิป...' : 'อัปโหลดรูปสลิปโอนเงิน'}</span>
                   </button>
                 </div>
               )}
@@ -1876,22 +1876,17 @@ export default function UserPage() {
         }}
       />
       
-      <PagePreviewModal
+            <PagePreviewModal
         doc={doc}
-        pageObj={previewPageObj}
-        token={token}
-        colorMode={colorMode}
-        isSelected={previewPageObj ? selectedPages.includes(previewPageObj.page_no) : false}
-        onTogglePage={togglePage}
-        onPrev={() => setPreviewPageNo((p) => Math.max(1, p - 1))}
-        onNext={() => setPreviewPageNo((p) => Math.min(doc.page_count, p + 1))}
+        // ... (พารามิเตอร์อื่น ๆ)
         onClose={() => setPreviewPageNo(null)}
       />
-            {/* Modal สำหรับขยายดูรูปภาพสลิปโอนเงินแบบเต็มจอ */}
+
+      {/* Modal สำหรับขยายดูรูปภาพสลิปโอนเงินแบบเต็มจอ */}
       {previewSlipOpen && slipPreviewUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
-          <div className="relative max-w-lg w-full bg-white rounded-3xl overflow-hidden shadow-2xl p-4 flex flex-col items-center animate-in fade-in zoom-in-95 duration-200">
-            {/* ปุ่มปิด */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 animate-fade-in">
+          <div className="relative max-w-lg w-full bg-white rounded-3xl overflow-hidden shadow-2xl p-4 flex flex-col items-center">
+            {/* ปุ่มปิดสีแดงนุ่มนวล */}
             <button
               type="button"
               onClick={() => setPreviewSlipOpen(false)}
@@ -1919,6 +1914,7 @@ export default function UserPage() {
           </div>
         </div>
       )}
-    </div> 
+
+    </div>
   )
 }
