@@ -142,6 +142,7 @@ export default function UserPage() {
 
   const [slipFile, setSlipFile] = useState(null);
   const [slipPreviewUrl, setSlipPreviewUrl] = useState(null);
+  const [previewSlipOpen, setPreviewSlipOpen] = useState(false);
 
   const handleSlipChange = (e) => {
     const file = e.target.files?.[0];
@@ -1503,13 +1504,20 @@ export default function UserPage() {
               ) : (
                 /* กรณีที่แนบสลิปแล้ว: แสดงภาพตัวอย่าง พร้อมปุ่มยืนยันและเปลี่ยนรูป */
                 <div className="space-y-3">
-                  <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center p-2 max-h-72">
-                    <img
-                      src={slipPreviewUrl}
-                      alt="ตัวอย่างสลิปโอนเงิน"
-                      className="max-h-64 object-contain rounded-lg shadow-sm"
-                    />
-                  </div>
+                                     {/* ตัวอย่างรูปสลิปโอนเงิน (คลิกที่รูปเพื่อขยายดูเต็มจอได้) */}
+                    <div 
+                      onClick={() => setPreviewSlipOpen(true)}
+                      className="relative rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center p-2 max-h-72 cursor-zoom-in group transition-all hover:border-[#1e6541]"
+                    >
+                      <span className="absolute top-2 right-2 z-10 w-8 h-8 rounded-lg bg-neutral-950/60 hover:bg-neutral-950 text-white flex items-center justify-center shadow-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                        <ZoomIn className="w-4 h-4" />
+                      </span>
+                      <img
+                        src={slipPreviewUrl}
+                        alt="ตัวอย่างสลิปโอนเงิน"
+                        className="max-h-64 object-contain rounded-lg shadow-sm"
+                      />
+                    </div>
 
                   <div className="flex items-center justify-between gap-3">
                     <div className="text-xs text-neutral-600 truncate">
@@ -1867,7 +1875,7 @@ export default function UserPage() {
           resumeSavedOrder(idText, useTok)
         }}
       />
-
+      
       <PagePreviewModal
         doc={doc}
         pageObj={previewPageObj}
@@ -1879,6 +1887,38 @@ export default function UserPage() {
         onNext={() => setPreviewPageNo((p) => Math.min(doc.page_count, p + 1))}
         onClose={() => setPreviewPageNo(null)}
       />
-    </div>
+            {/* Modal สำหรับขยายดูรูปภาพสลิปโอนเงินแบบเต็มจอ */}
+      {previewSlipOpen && slipPreviewUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+          <div className="relative max-w-lg w-full bg-white rounded-3xl overflow-hidden shadow-2xl p-4 flex flex-col items-center animate-in fade-in zoom-in-95 duration-200">
+            {/* ปุ่มปิด */}
+            <button
+              type="button"
+              onClick={() => setPreviewSlipOpen(false)}
+              className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-800 flex items-center justify-center transition-colors shadow-sm"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div className="text-sm sm:text-base font-bold text-neutral-900 mb-3.5 self-start pl-1">
+              ตรวจสอบรูปภาพสลิปของคุณ
+            </div>
+            <div className="w-full overflow-hidden flex items-center justify-center bg-neutral-50 rounded-2xl p-1.5 border border-neutral-100">
+              <img
+                src={slipPreviewUrl}
+                alt="สลิปโอนเงินขยายเต็มจอ"
+                className="max-h-[65vh] object-contain rounded-xl"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewSlipOpen(false)}
+              className="mt-4 w-full h-10 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs sm:text-sm font-semibold transition-colors"
+            >
+              ปิดหน้าต่างตรวจสอบ
+            </button>
+          </div>
+        </div>
+      )}
+    </div> 
   )
 }
