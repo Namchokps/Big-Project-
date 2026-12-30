@@ -140,6 +140,25 @@ export default function UserPage() {
   const qrSvgRef = useRef(null)
   const slipInputRef = useRef(null)
 
+  const [slipFile, setSlipFile] = useState(null);
+  const [slipPreviewUrl, setSlipPreviewUrl] = useState(null);
+
+  const handleSlipChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSlipFile(file);
+      setSlipPreviewUrl(URL.createObjectURL(file));
+    }
+  };
+
+  const handleClearSlip = () => {
+    setSlipFile(null);
+    if (slipPreviewUrl) {
+      URL.revokeObjectURL(slipPreviewUrl);
+      setSlipPreviewUrl(null);
+    }
+  };
+
   const showToast = useCallback((msg) => {
     setToastMsg(msg)
     setTimeout(() => setToastMsg(''), 2800)
@@ -1450,31 +1469,74 @@ export default function UserPage() {
               </div>
             </div>
 
-            <div className="mb-4">
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+            {/* กล่องอัปโหลดและพรีวิวสลิปโอนเงิน */}
+            <div className="mb-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
+              <div className="text-xs sm:text-sm font-bold text-neutral-800 mb-2">
                 แนบรูปสลิปการโอนเงินเพื่อส่งเข้าคิวพิมพ์
-              </label>
-              <label
-                className={`relative flex items-center justify-center gap-2 h-12 rounded-xl px-4 cursor-pointer font-semibold text-sm transition-colors ${
-                  remainSec <= 0
-                    ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
-                    : 'bg-[#1e6541] hover:bg-[#164f32] text-white'
-                }`}
-              >
-                <input
-                  ref={slipInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic"
-                  disabled={remainSec <= 0 || isUploadingSlip}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) handleSlipSelected(f)
-                  }}
-                  className="hidden"
-                />
-                {isUploadingSlip ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                <span>{isUploadingSlip ? 'กำลังอัปโหลดรูปสลิป...' : 'อัปโหลดรูปสลิปโอนเงิน'}</span>
-              </label>
+              </div>
+
+              {!slipPreviewUrl ? (
+                /* กรณีที่ยังไม่ได้แนบสลิป: แสดงปุ่มเลือกรูป */
+                <label
+                  className={`relative flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-neutral-300 bg-[#fcfdfc] hover:bg-[#eaf3ee]/40 hover:border-[#1e6541] p-6 text-center cursor-pointer transition-all ${
+                    remainSec <= 0 ? 'opacity-50 cursor-not-allowed bg-neutral-50' : ''
+                  }`}
+                >
+                  <input
+                    ref={slipInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic"
+                    disabled={remainSec <= 0 || isUploadingSlip}
+                    onChange={handleSlipChange}
+                    className="hidden"
+                  />
+                  <div className="w-10 h-10 rounded-full bg-[#e3f1e9] text-[#1e6541] flex items-center justify-center">
+                    {isUploadingSlip ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
+                  </div>
+                  <div className="text-xs sm:text-sm font-semibold text-neutral-700">
+                    {isUploadingSlip ? 'กำลังประมวลผลรูปภาพ...' : 'แตะเพื่อแนบรูปภาพสลิปโอนเงิน'}
+                  </div>
+                  <div className="text-[11px] text-neutral-400">
+                    รองรับไฟล์ JPG, PNG, WEBP หรือ HEIC จากมือถือ
+                  </div>
+                </label>
+              ) : (
+                /* กรณีที่แนบสลิปแล้ว: แสดงภาพตัวอย่าง พร้อมปุ่มยืนยันและเปลี่ยนรูป */
+                <div className="space-y-3">
+                  <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center p-2 max-h-72">
+                    <img
+                      src={slipPreviewUrl}
+                      alt="ตัวอย่างสลิปโอนเงิน"
+                      className="max-h-64 object-contain rounded-lg shadow-sm"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs text-neutral-600 truncate">
+                      <span className="font-medium text-emerald-700">✓ เลือกรูปภาพแล้ว:</span> {slipFile?.name}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearSlip}
+                      disabled={isUploadingSlip}
+                      className="text-xs font-semibold text-red-600 hover:text-red-700 underline shrink-0"
+                    >
+                      เปลี่ยนรูปภาพ
+                    </button>
+                  </div>
+
+                  {/* ปุ่มส่งสลิปโอนเงินอย่างเป็นทางการเพื่อเข้าคิวพิมพ์ */}
+                  <button
+                    type="button"
+                    disabled={isUploadingSlip}
+                    onClick={() => handleSlipSelected(slipFile)}
+                    className="w-full h-11 rounded-xl bg-[#1e6541] hover:bg-[#164f32] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                  >
+                    {isUploadingSlip ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    <span>ยืนยันสลิปและส่งพิมพ์งาน</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {slipError && (
